@@ -7,7 +7,11 @@
   false echo could make the car turn the wrong way. Now:
     - only ONE sensor is triggered at a time;
     - sensors rotate every 50 ms (150 ms for a full L/C/R update);
-    - each sensor reports the median of its last three readings;
+    - each read retries once when the first ping gets no echo, so a weak
+      or narrow target is not missed;
+    - each sensor reports the NEAREST of its last three readings (a thin
+      object that only echoes once is still seen instead of being dropped
+      by a median filter);
     - readings are clamped to 2..200 cm (200 = clear / no echo).
 
   Blocking time: one pulseIn per loop at most, timeout 10 ms (same as the
@@ -44,18 +48,14 @@ static int echoPinFor(uint8_t index) {
   }
 }
 
-static long medianOf(uint8_t index) {
+static long nearestOf(uint8_t index) {
   uint8_t c = histCount[index];
   if (c == 0) return CLEAR_CM;
-  if (c == 1) return history[index][0];
-  if (c == 2) return (history[index][0] + history[index][1]) / 2;
-  long a = history[index][0];
-  long b = history[index][1];
-  long d = history[index][2];
-  if (a > b) { long t = a; a = b; b = t; }
-  if (b > d) { long t = b; b = d; d = t; }
-  if (a > b) { long t = a; a = b; b = t; }
-  return b;
+  long best = history[index][0];
+  for (uint8_t i = 1; i < c; i++) {
+    if (history[index][i] < best) best = history[index][i];
+  }
+  return best;
 }
 
 static void pushReading(uint8_t index, long cm) {
@@ -64,7 +64,7 @@ static void pushReading(uint8_t index, long cm) {
   history[index][0] = cm;
   if (histCount[index] < 3) histCount[index]++;
   latest[index] = cm;
-  filtered[index] = medianOf(index);
+  filtered[index] = nearestOf(index);
 }
 
 void sensorInit() {
@@ -101,16 +101,33 @@ long readDistanceCm(int trigPin, int echoPin) {
   return cm;
 }
 
+// One reliable read: retry a clear/no-echo result once after a short gap.
+// This catches weak echoes from thin or angled objects and intermittent
+// misses on a side sensor.
+static long readReliableCm(int trigPin, int echoPin) {
+  long first = readDistanceCm(trigPin, echoPin);
+  if (first < CLEAR_CM) return first;
+  delay(4);
+  return readDistanceCm(trigPin, echoPin);
+}
+
 void sensorUpdate() {
   unsigned long now = millis();
   if (now < nextReadAt) return;
 
   unsigned long started = now;
-  long cm = readDistanceCm(trigPinFor(nextSensor), echoPinFor(nextSensor));
+  long cm = readReliableCm(trigPinFor(nextSensor), echoPinFor(nextSensor));
   pushReading(nextSensor, cm);
 
   nextSensor = (uint8_t)((nextSensor + 1) % SENSOR_COUNT);
   nextReadAt = started + SENSOR_INTERVAL_MS;
+}
+
+long sensorProbeCm(int index) {
+  if (index < 0 || index >= SENSOR_COUNT) return CLEAR_CM;
+  long cm = readReliableCm(trigPinFor(index), echoPinFor(index));
+  pushReading(index, cm);
+  return filtered[index];
 }
 
 long sensorCm(int index) {

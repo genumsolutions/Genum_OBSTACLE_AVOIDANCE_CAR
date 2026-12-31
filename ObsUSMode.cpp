@@ -114,8 +114,12 @@ void ObsUSMode::update() {
     }
 
     if (cNear) {
-      bool lClear = !lNear;
-      bool rClear = !rNear;
+      // Probe both sides fresh before choosing a turn. A side sensor can
+      // miss one reading; never turn into a side that is actually blocked.
+      lastLeft = sensorProbeCm(SENSOR_LEFT);
+      lastRight = sensorProbeCm(SENSOR_RIGHT);
+      bool lClear = lastLeft >= clearCm;
+      bool rClear = lastRight >= clearCm;
       if (lClear && !rClear) {
         startTurn(1, SENSOR_CENTER);
       } else if (rClear && !lClear) {

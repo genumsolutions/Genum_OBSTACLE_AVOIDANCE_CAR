@@ -11,6 +11,7 @@
     RAMP;ON|OFF        motor ramping, persisted
     MAXSPDnnn          beginner max-speed cap, persisted
     DISTnnn            OBS_US avoid distance 5..150 cm, persisted
+    GUARD;ON|OFF       4WD4M forward crash guard, persisted (bare GUARD toggles)
     RESTART | REBOOT   reply RESTART;OK, then reset the Uno
     FACTORY;RESET      clear saved settings, reply FACTORY;CLEARED
     CAPS               reply with CAPS;...
@@ -40,6 +41,7 @@ extern bool btConnected;
 extern bool manualMode;
 extern int SPEED;
 extern int maxSpeedCap;
+extern bool guardEnabled;
 extern ModeManager modeManager;
 extern int BUZZER;
 
@@ -64,6 +66,7 @@ static bool manualDriving() {
 
 // Forward guard for 4WD4M: stop the car before it hits an obstacle.
 static bool frontBlocked() {
+  if (!guardEnabled) return false;
   return sensorCm(SENSOR_CENTER) < DIST_NEAR ||
          sensorCm(SENSOR_LEFT) < DIST_NEAR ||
          sensorCm(SENSOR_RIGHT) < DIST_NEAR;
@@ -114,9 +117,9 @@ void sendStateLine() {
   // Live modes report the filtered L/C/R distances so the app can show the
   // forward guard and the OBS_US telemetry. Stub modes stay stopped.
   if (!stub && n > 0 && n < (int)sizeof(out)) {
-    n += snprintf(out + n, sizeof(out) - n, ";L=%ld;C=%ld;R=%ld",
+    n += snprintf(out + n, sizeof(out) - n, ";L=%ld;C=%ld;R=%ld;GUARD=%s",
                   sensorCm(SENSOR_LEFT), sensorCm(SENSOR_CENTER),
-                  sensorCm(SENSOR_RIGHT));
+                  sensorCm(SENSOR_RIGHT), guardEnabled ? "ON" : "OFF");
   }
   if (pendingReply[0] != '\0' && n > 0 && n < (int)sizeof(out)) {
     snprintf(out + n, sizeof(out) - n, ";REPLY=%s", pendingReply);
@@ -197,6 +200,8 @@ static void factoryResetSettings() {
   EEPROM.update(EEPROM_ADDR_RAMP, 1);
   DIST_NEAR = DIST_NEAR_DEFAULT;
   EEPROM.update(EEPROM_ADDR_DIST, (uint8_t)DIST_NEAR_DEFAULT);
+  guardEnabled = true;
+  EEPROM.update(EEPROM_ADDR_GUARD, 1);
   setRampEnabled(true);
   manualMode = true;
   modeManager.setActiveMode(MODE_BLUETOOTH);
@@ -300,6 +305,26 @@ static bool handleFleetAndModeCommand(const char* cmd) {
       EEPROM.update(EEPROM_ADDR_DIST, (uint8_t)DIST_NEAR);
       snprintf(pendingReply, sizeof(pendingReply), "DIST;OK;%ld", DIST_NEAR);
     }
+    sendStateLine();
+    return true;
+  }
+  if (strncasecmp(cmd, "GUARD", 5) == 0) {
+    const char* p = cmd + 5;
+    while (*p == ';' || *p == ':' || *p == '=' || *p == ' ') p++;
+    bool on = !guardEnabled;
+    if (*p) {
+      if (strcasecmp(p, "OFF") == 0 || strcmp(p, "0") == 0) on = false;
+      else if (strcasecmp(p, "ON") == 0 || strcmp(p, "1") == 0) on = true;
+    }
+    guardEnabled = on;
+    EEPROM.update(EEPROM_ADDR_GUARD, guardEnabled ? 1 : 0);
+    // Turning the guard ON while already driving forward at an obstacle: stop.
+    if (guardEnabled && lastMove == 'F' && frontBlocked()) {
+      stopCar();
+      lastMove = 'S';
+      lastCmdTime = millis();
+    }
+    snprintf(pendingReply, sizeof(pendingReply), "GUARD;OK;%d", guardEnabled ? 1 : 0);
     sendStateLine();
     return true;
   }

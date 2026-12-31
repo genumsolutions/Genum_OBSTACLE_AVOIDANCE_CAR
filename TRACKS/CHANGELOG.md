@@ -1,5 +1,17 @@
 # Changelog — Genum_OBSTACLE_AVOIDANCE_CAR
 
+## 0.0.0.3 — 2027-01-01 (round 5, owner bench-test reports)
+
+- Sensor retries a clear/no-echo ping once after 4 ms; filter changed from
+  median to nearest of the last three readings so thin or intermittent targets
+  are not dropped.
+- Fresh probe of both side sensors before choosing a turn direction; the car
+  will not turn into a freshly blocked side.
+- Added `GUARD;ON` / `GUARD;OFF` (bare `GUARD` toggles), saved in EEPROM byte
+  6 (ON by default), echoed as `GUARD=ON|OFF` in live `STATE` lines, and a
+  Guard ON/OFF button in the 4WD4M Telemetry panel.
+- Firmware version bumped to `0.0.0.3`.
+
 ## 0.0.0.2 — 2027-01-01 (round 4, owner bench-test reports)
 
 - Sensor filtering (`Sensor.cpp`): one HC-SR04 at a time, 50 ms rotation,

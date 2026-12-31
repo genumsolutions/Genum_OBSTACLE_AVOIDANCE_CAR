@@ -26,7 +26,7 @@
 
 // Identity
 #define FW_NAME    "Obstacle Avoidance Car"
-#define FW_VERSION "0.0.0.2"
+#define FW_VERSION "0.0.0.3"
 #define FW_VENDOR  "GENUM SOLUTIONS PVT. LTD."
 #define FW_PROJECT "obstacleavoidancecar"
 
@@ -71,6 +71,7 @@ extern unsigned long ECHO_TIMEOUT;
 #define EEPROM_ADDR_SETTINGS_MAGIC 4 // 0x5A = settings block initialized
 #define EEPROM_SETTINGS_MAGIC 0x5A
 #define EEPROM_ADDR_DIST    5   // obstacle avoid distance in cm (5..150)
+#define EEPROM_ADDR_GUARD   6   // 4WD4M forward guard: 0 = OFF, 1 = ON
 #define EEPROM_ADDR_ID_MAGIC 8  // 0xA5, bytes 9..11 hold the ID seed
 #define EEPROM_MAGIC_ID     0xA5
 

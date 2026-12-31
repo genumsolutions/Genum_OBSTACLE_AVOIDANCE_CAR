@@ -33,6 +33,7 @@ unsigned long ECHO_TIMEOUT = 10000UL; // same as reference V2.0.1_MOD
 
 int SPEED;
 int maxSpeedCap = DEFAULT_MAX_SPD;
+bool guardEnabled = true;
 bool manualMode = true;
 bool btConnected = false;
 
@@ -82,6 +83,8 @@ void setup() {
     EEPROM.update(EEPROM_ADDR_MAXSPD, (uint8_t)maxSpeedCap);
     DIST_NEAR = DIST_NEAR_DEFAULT;
     EEPROM.update(EEPROM_ADDR_DIST, (uint8_t)DIST_NEAR_DEFAULT);
+    guardEnabled = true;
+    EEPROM.update(EEPROM_ADDR_GUARD, 1);
     EEPROM.update(EEPROM_ADDR_SETTINGS_MAGIC, EEPROM_SETTINGS_MAGIC);
   } else {
     uint8_t savedMax = EEPROM.read(EEPROM_ADDR_MAXSPD);
@@ -102,6 +105,10 @@ void setup() {
     DIST_NEAR = (savedDist >= DIST_NEAR_MIN && savedDist <= DIST_NEAR_MAX)
                   ? savedDist : DIST_NEAR_DEFAULT;
     EEPROM.update(EEPROM_ADDR_DIST, (uint8_t)DIST_NEAR);
+
+    // Older firmware left byte 6 as 0xFF; treat that as guard ON.
+    guardEnabled = (EEPROM.read(EEPROM_ADDR_GUARD) != 0);
+    EEPROM.update(EEPROM_ADDR_GUARD, guardEnabled ? 1 : 0);
   }
 
   stopCar();

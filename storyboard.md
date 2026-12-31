@@ -1,4 +1,4 @@
-# Obstacle Avoidance Car — behaviour storyboard (Arduino Uno, v0.0.0.2)
+# Obstacle Avoidance Car — behaviour storyboard (Arduino Uno, v0.0.0.3)
 
 Hardware is the reference `UNO_Base_project_V2.0.1_MOD` setup: Arduino Uno,
 HC-06 Classic Bluetooth (SoftwareSerial pins 2/3), L298P, 4 DC BO motors,
@@ -7,14 +7,14 @@ No Wi-Fi. No OLED in the tested hardware; an optional 0.9" or 1.3" I2C OLED
 is TBD (Uno I2C A4/A5 conflicts with the left ultrasonic pins).
 
 The module list is in `config/device_models` as `obstacle-avoidance-car`:
-`fwName` = `Obstacle Avoidance Car`, `fwVersion` = `0.0.0.2`,
+`fwName` = `Obstacle Avoidance Car`, `fwVersion` = `0.0.0.3`,
 `btName` = `OBS_US_CAR`, `transports` = `["classic-bt"]`.
 
 ## Power-on
 
 1. Motors stop, PWM resets.
 2. Buzzer beeps twice (100 ms each).
-3. Serial prints firmware name, version `0.0.0.2` and the unique ID
+3. Serial prints firmware name, version `0.0.0.3` and the unique ID
    (`OBS-XXXXXX`, generated once and kept in EEPROM).
 4. Restore saved speed, max speed cap, ramp and last mode from EEPROM.
    Blank EEPROM starts at speed 109, max speed 250, ramp ON, mode `4WD4M`.

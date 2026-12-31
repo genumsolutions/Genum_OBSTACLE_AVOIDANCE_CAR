@@ -17,12 +17,16 @@ void sensorInit();
 // last three readings.
 void sensorUpdate();
 
-// Median-filtered distance in cm (200 = clear / no echo).
+// Nearest of the last three readings in cm (200 = clear / no echo).
 long sensorCm(int index);
 
 // Latest raw reading in cm (200 = clear / no echo). Used where a fast
 // reaction matters, for example leaving a turn when the path is clear.
 long sensorLatestCm(int index);
+
+// Force a fresh reliable read of one sensor now and return its filtered
+// distance. Used before committing to a turn direction.
+long sensorProbeCm(int index);
 
 // Single HC-SR04 read helper (same timing as the reference sketch).
 long readDistanceCm(int trigPin, int echoPin);

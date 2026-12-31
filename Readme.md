@@ -1,4 +1,4 @@
-Version 0.0.0.2
+Version 0.0.0.3
 
 # Obstacle Avoidance Car — Genum_OBSTACLE_AVOIDANCE_CAR
 
@@ -15,7 +15,7 @@ The firmware is based on the hardware and behaviour of
 | Item | Value |
 |---|---|
 | Firmware name (`FW_NAME`) | `Obstacle Avoidance Car` |
-| Firmware version (`FW_VERSION`) | `0.0.0.2` (`Config.h` is the single source) |
+| Firmware version (`FW_VERSION`) | `0.0.0.3` (`Config.h` is the single source) |
 | Project id (`FW_PROJECT`) | `obstacleavoidancecar` |
 | Bluetooth device name | `OBS_US_CAR` (HC-06 module name; set with `AT+NAME=OBS_US_CAR`, default PIN `1234`) |
 | Transport | Classic Bluetooth only (HC-06 on SoftwareSerial 2/3), **no Wi-Fi** |
@@ -158,13 +158,19 @@ every change. The unique ID is never cleared by `FACTORY;RESET`.
 ## 6. Obstacle avoidance behavior (`OBS_US`)
 
 Round 4 (2027-01-01) replaced the blind timed turns with a filtered sensor
-state machine:
+state machine; Round 5 (2027-01-01) made it react to thin and intermittent
+targets:
 
 - **Sensor read (`Sensor.cpp`):** only ONE HC-SR04 fires at a time, rotating
-every 50 ms (150 ms for a full L/C/R update). Each sensor reports the
-median of its last three readings. This removes side-to-side crosstalk and
-single false echoes that made the car turn the wrong way. Readings are
-clamped to 2..200 cm; no echo = 200 cm clear. `pulseIn` timeout is 10 ms.
+every 50 ms (150 ms for a full L/C/R update). If the first ping gets no
+echo, the sensor retries once after 4 ms. Each sensor reports the NEAREST
+of its last three readings, so a thin object that only echoes once is still
+seen (the old median filter dropped it). Readings are clamped to 2..200 cm;
+no echo = 200 cm clear. `pulseIn` timeout is 10 ms. Soft cushions absorb
+ultrasound and still need an IR sensor or bumper switch to be detected.
+- **Fresh side probe:** before choosing a turn direction, both side sensors
+are probed fresh. A side that is blocked is never chosen, even if its last
+filtered reading was clear.
 - **Forward:** all three sensors at or above the avoid distance -> drive
 forward.
 - **Center blocked:** pivot toward the clear side (or the side with more
@@ -183,8 +189,10 @@ from the app Telemetry tab (`DISTnnn`).
 
 The same filtered sensors run in manual `4WD4M`. If any front sensor reads
 below `DIST_NEAR` while the user commands `F`, the firmware stops the motors
-instead of driving into the obstacle. The app shows the live distances and
-the avoid distance slider in the Telemetry tab for `4WD4M` too.
+instead of driving into the obstacle. The app shows the live distances, the
+avoid distance slider and a **Guard ON/OFF** button in the Telemetry tab for
+`4WD4M`. `GUARD;ON` / `GUARD;OFF` is saved in EEPROM and echoed as
+`GUARD=ON|OFF` in `STATE`; the guard is ON by default.
 
 ## 6.1 App / protocol additions (2027-01-01)
 
@@ -196,7 +204,7 @@ the avoid distance slider in the Telemetry tab for `4WD4M` too.
   panel (right, bounded width so values are not stretched).
 - The `ObsUsControls` panel is compact and has two variants: `OBS_US`
   (sensors, direction, ID, Run/Resume, Pause, avoid distance) and `4WD4M`
-  (sensors, direction, ID, avoid distance for the forward guard). Speed,
+  (sensors, direction, ID, Guard ON/OFF button, avoid distance). Speed,
   Ramp, Max speed, Restart and Factory reset stay on the top strip / Settings
   and are not repeated.
 - The 2WD1M telemetry readout column scrolls inside its bounded panel so it
@@ -296,6 +304,21 @@ tab middle column, following the active mode.
 - **OLED mirrors:** car OLED uses `Obstacle Avoidance Car` (FW_NAME) in the
   4WD4M fleet layout; OBS_US keeps its own layout on both OLEDs; remote OLED
   bottom bar shows `Connected` while driving.
+
+## 12. Round 5 (2027-01-01) — thin targets, right sensor, guard toggle
+
+- **Thin targets:** sensor retries a missed ping once; filter changed from
+  median to nearest of the last three readings. Soft cushions still need a
+  non-ultrasonic sensor (IR or bumper) because foam/fabric absorbs 40 kHz.
+- **Right sensor:** retry on clear, fresh probe of both sides before every
+  turn, and nearest filtering; the car will not turn toward a freshly
+  blocked side. If the right sensor still misses, check its TRIG/ECHO wiring
+  (A1/A0), 5 V supply and mounting angle, or swap it with the left sensor.
+- **Guard ON/OFF:** new `GUARD;ON` / `GUARD;OFF` command (bare `GUARD`
+  toggles), saved in EEPROM byte 6, echoed as `;GUARD=ON|OFF` in `STATE`,
+  and shown as a button plus chip in the 4WD4M guard panel.
+- **App:** `CarTelemetry.guardEnabled`, hub state and setter, Guard button.
+- **Firmware version:** `0.0.0.3`.
 
 See also `ecosystem/23_OBSTACLE_AVOIDANCE_CAR_LAUNCH_PLAN_2026-12-30.md`
 section 9.7 and `ecosystem/08_OLED_STATUS_LINE_SPEC.md` for the full notes
