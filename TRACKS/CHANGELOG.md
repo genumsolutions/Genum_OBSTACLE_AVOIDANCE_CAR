@@ -1,5 +1,23 @@
 # Changelog — Genum_OBSTACLE_AVOIDANCE_CAR
 
+## Unreleased — 2026-12-31
+
+- Added stable unique car ID `OBS-XXXXXX` stored in EEPROM bytes 8..11 and
+  announced as `ID=` in `STATE`; it survives factory reset.
+- Added EEPROM settings memory: speed, last mode, ramp and max speed cap,
+  with a settings magic byte. Boot restores them.
+- Added `#nnn` speed parsing (fixes the app speed slider commit), `RAMP;ON/OFF`,
+  `MAXSPDnnn`, `RESTART`/`REBOOT` and `FACTORY;RESET`.
+- Added OBS_US telemetry `L=`, `C=`, `R=`, `DIR=`, `STATUS=Avoiding|Paused`;
+  `S` pauses OBS_US and `OBS_US` resumes it. Manual `F/B/L/R` never move the car
+  in OBS_US mode.
+- Expanded `CAPS` to all fleet tokens with only `4WD4M` and `OBS_US` live.
+- Added distinct OBS_US car OLED mirror design in the pro/remote apps.
+- Added OBS_US app deck (sensors, direction, ID, speed/max/ramp, restart,
+  factory reset) and bounded scrolling for the 2WD1M telemetry column.
+- Recorded the 3S / buck 5V / L298N shield power wiring in Readme, storyboard
+  and ecosystem docs for future circuit diagrams.
+
 ## 0.0.0.1 — 2026-12-30
 
 - Rebased on Arduino Uno reference project V2.0.1_MOD hardware and pin map

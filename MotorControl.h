@@ -17,6 +17,8 @@ void stopCar();
 
 // Non-blocking ramp updater
 void updateMotorRamps();
+void setRampEnabled(bool enabled);
+bool isRampEnabled();
 
 // Immediate helpers
 void applyImmediateSpeed(char lastMove);

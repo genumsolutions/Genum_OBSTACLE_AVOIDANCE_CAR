@@ -21,7 +21,8 @@ The firmware is based on the hardware and behaviour of
 | Transport | Classic Bluetooth only (HC-06 on SoftwareSerial 2/3), **no Wi-Fi** |
 | Board | Arduino Uno (`arduino:avr:uno`) |
 | Core | Arduino AVR core 1.8.x or later |
-| Display | Not in tested hardware yet. Optional 0.9" or 1.3" I2C OLED is TBD — note that Uno I2C uses A4/A5, which collide with the left ultrasonic pins in the reference map. |
+| Unique car ID | `OBS-XXXXXX` generated once from boot noise and stored in EEPROM bytes 8..11; sent as `ID=` in `STATE`; kept on factory reset |
+| Display | Not in tested hardware yet. Optional 0.9" or 1.3" I2C OLED is TBD — note that Uno I2C uses A4/A5, which collide with the left ultrasonic pins in the reference map. The app has a distinct `OBS_US` car OLED mirror design (see section 9). |
 
 ## 2. Hardware (reference material list)
 
@@ -33,7 +34,28 @@ The firmware is based on the hardware and behaviour of
 - Passive buzzer
 - Push button (mode switch)
 - Battery pack and power switch
+- 3S battery pack: 3 × 3.7 V cells (~11.1 V)
+- DC-DC buck converter (3S input -> 5 V rail)
 - OLED: optional / not tested yet (0.9" or 1.3" I2C, supplier TBD)
+
+### 2.1 Power wiring (owner check 2026-12-30; source for circuit diagrams)
+
+```
+3 × 3.7 V cells (3S pack, ~11.1 V)
+  ├── L298N motor supply (shield cascaded over the Arduino Uno)
+  └── DC-DC buck converter input -> 5 V rail
+        5 V rail feeds:
+          ├── 3 × HC-SR04 ultrasonic sensors
+          ├── HC-06 Bluetooth module
+          └── Arduino Uno 5V pin
+```
+
+- The 3S pack output splits in parallel to the L298N motor supply and to the
+  buck converter.
+- The L298N shield cascades (stacks) over the Uno. The Uno is powered from the
+  5 V rail at its 5V pin (not from the L298N onboard regulator).
+- The HC-06 and all three HC-SR04 sensors share the same buck 5 V rail.
+- Keep this wiring unchanged for future customer circuit diagrams.
 
 ## 3. Pin map (same as reference project)
 
@@ -65,22 +87,52 @@ Shared constants: `DIST_NEAR = 20` cm, `ECHO_TIMEOUT = 10000` µs,
 | `PATH`, `OBS_IR`, `MAN`, `AUTO`, `2WD1M` | CS | Fleet registry compatibility. |
 
 `CAPS` reply:
-`CAPS;4WD4M:LIVE;PATH:CS;OBS_US:LIVE;OBS_IR:CS;MAN:CS;AUTO:CS;2WD1M:CS;GSTR_CNTRL:CS`
+`CAPS;4WD4M:LIVE;ESP_SER:CS;PATH:CS;OBS_US:LIVE;OBS_IR:CS;MAN:CS;AUTO:CS;ESP_CLI:CS;2WD1M:CS;GSTR_CNTRL:CS`
 
-Telemetry: `STATE;MODE=<token>;SPD=<0..255>;STATUS=<label>` every 1.5 s while
-connected (on connect, on mode/movement change and on `REQ_STATE`).
+Only `4WD4M` and `OBS_US` are live on this car. Every other fleet token is
+`CS` (coming soon) and replies `NACK;E=MODE_NOT_READY;ARG=<token>`.
+
+Telemetry: `STATE;MODE=<token>;SPD=<0..255>;STATUS=<label>;DIR=<direction>;ID=OBS-XXXXXX;RAMP=<ON|OFF>;MAXSPD=<100..255>`
+every 1.5 s while connected (on connect, on mode/movement change and on
+`REQ_STATE`). In `OBS_US`, the line also appends `;L=<cm>;C=<cm>;R=<cm>`.
+`STATUS` is `Avoiding` or `Paused` in `OBS_US`; `DIR` is `Forward`,
+`Backward`, `Left`, `Right` or `Stop`. `RESTART` / `FACTORY;RESET` send their
+ack in `REPLY=` on the immediate `STATE` line.
 
 ## 5. Commands
 
 - `F` forward, `B` backward, `L` strong left, `R` strong right, `S` stop
-  (manual `4WD4M` mode only; auto-stop after 400 ms without a command)
-- `SPDnnn` speed 0–255, restored from EEPROM
-- `BT` or `4WD4M` select manual mode
-- `OBS_US` select obstacle avoidance
+  (manual `4WD4M` mode only; auto-stop after 400 ms without a command).
+  In `OBS_US`, `S` pauses autonomous motion and `F/B/L/R` are ignored
+  (never move the car).
+- `#nnn` or `SPDnnn` / `SPD:nnn` speed 0–255 (clamped to `MAXSPD`), persisted
+  in EEPROM. The app speed slider sends `#nnn` on commit.
+- `BT` or `4WD4M` select manual mode; `OBS_US` select obstacle avoidance
+  (resumes if paused)
+- `RAMP;ON` / `RAMP;OFF` motor ramp, persisted in EEPROM
+- `MAXSPDnnn` beginner speed cap 100–255, persisted in EEPROM
+- `RESTART` or `REBOOT` stop motors, reply `REPLY=RESTART;OK`, then reset
+- `FACTORY;RESET` clear saved speed, speed cap, ramp and mode to defaults;
+  reply `REPLY=FACTORY;CLEARED`; keep the unique car ID
+- `ESTOP` stop motors; pauses `OBS_US`
 - `CAPS` reply with availability map
 - `REQ_STATE` reply with `CAPS` and `STATE`
 - Planned tokens (`GSTR_CNTRL`, `PATH`, …) reply
   `NACK;E=MODE_NOT_READY;ARG=<token>`
+
+## 5.1 Settings memory (EEPROM)
+
+| Address | Setting | Default |
+|---|---|---|
+| 0 | Speed (0–255) | 109 |
+| 1 | Mode (0 = `4WD4M`, 1 = `OBS_US`) | 0 (`4WD4M`) |
+| 2 | Ramp (0 = OFF, 1 = ON) | 1 (ON) |
+| 3 | Max speed cap (100–255) | 250 |
+| 4 | Settings block magic (`0x5A`) | initialized on first boot |
+| 8–11 | Unique ID magic (`0xA5`) + 3 ID bytes | generated on first boot |
+
+On boot the firmware restores speed, max speed cap, ramp and last mode. The
+unique ID is never cleared by `FACTORY;RESET`.
 
 ## 6. Obstacle avoidance behavior (`OBS_US`)
 
@@ -93,6 +145,18 @@ Ported from `UNO_Base_project_V2.0.1_MOD`:
 - Right < 20 cm: pivot left for 300 ms.
 - Otherwise: drive forward at the current speed.
 - Turns are timed with `millis()` (non-blocking); sensor reads pause during a turn.
+
+## 6.1 App / protocol additions (2026-12-31)
+
+- `OBS_US` telemetry: `L`, `C`, `R` distances and `DIR` are parsed by the pro,
+  remote and website protocol code (`CarTelemetry.leftDist`, `centerDist`,
+  `rightDist`, `direction`, `id`).
+- The app shows a dedicated `ObsUsControls` deck in `OBS_US` with L/C/R
+  cards, direction, unique ID, Run/Resume, Pause, speed slider, max-speed
+  slider, Ramp toggle, Restart car and Factory reset. It has no manual drive
+  pad; manual driving stays in `4WD4M` only.
+- The 2WD1M telemetry readout column scrolls inside its bounded panel so it
+  no longer overflows the top or bottom edge.
 
 ## 7. Build
 
@@ -113,3 +177,17 @@ AT+PIN1234
 
 The module then advertises as `OBS_US_CAR` to the app, website pairing guide
 and remote controller.
+
+## 9. Car OLED mirror design (`OBS_US` only)
+
+The real OLED is not fitted yet; the app mirrors a 128×64 SH1106 screen.
+`OBS_US` uses a separate design from the 4WD4M/2WD1M dashboard:
+
+- Inverted top band: `OBSTACLE CAR` (left) and `OBS_US` (right).
+- Three sensor columns (`L`, `C`, `R`) with cm value and a proximity bar.
+- Row: `DIR:<direction>` on the left, `SPD:<speed>` on the right.
+- Bottom row: `OBS_US_CAR` (or `PAUSED` / `NO LINK`) on the left and the
+  unique `OBS-XXXXXX` ID on the right.
+
+`drawCarOled()` selects this layout only when `modeToken === "OBS_US"`;
+the fleet layout for other modes is unchanged.

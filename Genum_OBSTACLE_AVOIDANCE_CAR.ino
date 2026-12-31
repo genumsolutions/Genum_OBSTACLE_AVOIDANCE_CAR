@@ -1,6 +1,8 @@
 #include <SoftwareSerial.h>
 #include <EEPROM.h>
+#include <avr/wdt.h>
 #include "Config.h"
+#include "DeviceId.h"
 #include "MotorControl.h"
 #include "Sensor.h"
 #include "Bluetooth.h"
@@ -26,10 +28,11 @@ int MODE_SWITCH = 7;
 int BUZZER = 4;
 
 // Shared constants
-long DIST_NEAR = 20;                 // cm, same as reference
+long DIST_NEAR = DIST_NEAR_DEFAULT;
 unsigned long ECHO_TIMEOUT = 10000UL; // same as reference V2.0.1_MOD
 
 int SPEED;
+int maxSpeedCap = DEFAULT_MAX_SPD;
 bool manualMode = true;
 bool btConnected = false;
 
@@ -48,6 +51,10 @@ unsigned long lastDebugPrint = 0;
 const unsigned long DEBUG_INTERVAL = 2000;
 
 void setup() {
+  // Disable the watchdog and clear its reset flag (soft reset uses it).
+  MCUSR = 0;
+  wdt_disable();
+
   pinMode(ENA, OUTPUT); pinMode(IN1, OUTPUT); pinMode(IN2, OUTPUT);
   pinMode(ENB, OUTPUT); pinMode(IN3, OUTPUT); pinMode(IN4, OUTPUT);
   pinMode(L_TRIG, OUTPUT); pinMode(L_ECHO, INPUT);
@@ -60,10 +67,30 @@ void setup() {
   BT.begin(BT_BAUD);
   BT.setTimeout(50);
 
-  // Restore last saved speed from EEPROM; fallback to reference default (~109).
-  SPEED = EEPROM.read(0);
-  if (SPEED <= 0 || SPEED > 255) {
-    SPEED = int(115 * 0.95);
+  initDeviceId();
+
+  // Restore saved settings from EEPROM: speed, max speed cap, ramp, mode.
+  // A magic byte separates a real saved block from blank (0xFF) EEPROM.
+  if (EEPROM.read(EEPROM_ADDR_SETTINGS_MAGIC) != EEPROM_SETTINGS_MAGIC) {
+    SPEED = DEFAULT_SPEED;
+    maxSpeedCap = DEFAULT_MAX_SPD;
+    setRampEnabled(true);
+    EEPROM.update(EEPROM_ADDR_SPEED, (uint8_t)SPEED);
+    EEPROM.update(EEPROM_ADDR_MODE, 0);
+    EEPROM.update(EEPROM_ADDR_RAMP, 1);
+    EEPROM.update(EEPROM_ADDR_MAXSPD, (uint8_t)maxSpeedCap);
+    EEPROM.update(EEPROM_ADDR_SETTINGS_MAGIC, EEPROM_SETTINGS_MAGIC);
+  } else {
+    uint8_t savedSpeed = EEPROM.read(EEPROM_ADDR_SPEED);
+    SPEED = (savedSpeed > 0) ? savedSpeed : DEFAULT_SPEED;
+
+    uint8_t savedMax = EEPROM.read(EEPROM_ADDR_MAXSPD);
+    maxSpeedCap = (savedMax >= MIN_SPEED_CAP && savedMax <= MAX_SPEED_CAP)
+                    ? savedMax : DEFAULT_MAX_SPD;
+    if (SPEED > maxSpeedCap) SPEED = maxSpeedCap;
+
+    uint8_t savedRamp = EEPROM.read(EEPROM_ADDR_RAMP);
+    setRampEnabled(savedRamp != 0);
   }
 
   stopCar();
@@ -73,10 +100,16 @@ void setup() {
   buzzerNotify(2, 100, BUZZER);
 
   modeManager.init();
+  manualMode = (modeManager.getActiveMode() == MODE_BLUETOOTH);
+
   Serial.print(FW_NAME);
   Serial.print(" v");
   Serial.println(FW_VERSION);
-  Serial.println("Startup complete. Mode: 4WD4M (Bluetooth manual), BT name: OBS_US_CAR");
+  Serial.print("Device ID: ");
+  Serial.println(deviceId());
+  Serial.print("Startup complete. Mode: ");
+  Serial.print(modeManager.activeToken());
+  Serial.println(", BT name: OBS_US_CAR");
 }
 
 void loop() {
@@ -93,6 +126,7 @@ void loop() {
       stopCar(); resetPWM();
       buzzerNotify(2, 150, BUZZER);
       modeManager.setActiveMode(MODE_OBSUS);
+      modeManager.setObsPaused(false);
     } else {
       manualMode = true;
       stopCar(); resetPWM();

@@ -14,8 +14,10 @@ The module list is in `config/device_models` as `obstacle-avoidance-car`:
 
 1. Motors stop, PWM resets.
 2. Buzzer beeps twice (100 ms each).
-3. Serial prints firmware name and version `0.0.0.1`.
-4. Default mode: `4WD4M` (manual, Classic Bluetooth).
+3. Serial prints firmware name, version `0.0.0.1` and the unique ID
+   (`OBS-XXXXXX`, generated once and kept in EEPROM).
+4. Restore saved speed, max speed cap, ramp and last mode from EEPROM.
+   Blank EEPROM starts at speed 109, max speed 250, ramp ON, mode `4WD4M`.
 
 ## Pairing
 
@@ -28,11 +30,11 @@ The module list is in `config/device_models` as `obstacle-avoidance-car`:
 | Token | State | Behaviour |
 |---|---|---|
 | `4WD4M` | LIVE | Manual F/B/L/R/S drive over Bluetooth; auto-stop after 400 ms of command silence. `BT` is accepted as an alias. |
-| `OBS_US` | LIVE | Read L/C/R ultrasonic distances; avoid obstacles (see below). |
+| `OBS_US` | LIVE | Read L/C/R ultrasonic distances; avoid obstacles (see below). `F/B/L/R` are ignored; `S` pauses and `OBS_US` resumes. |
 | `GSTR_CNTRL` | CS (planned) | Reserved for gesture control; reply `NACK;E=MODE_NOT_READY;ARG=GSTR_CNTRL`. |
-| `PATH`, `OBS_IR`, `MAN`, `AUTO`, `2WD1M` | CS | Announced as CS for fleet compatibility. |
+| `PATH`, `OBS_IR`, `MAN`, `AUTO`, `2WD1M`, `ESP_SER`, `ESP_CLI` | CS | Announced as CS for fleet compatibility. |
 
-`CAPS;4WD4M:LIVE;PATH:CS;OBS_US:LIVE;OBS_IR:CS;MAN:CS;AUTO:CS;2WD1M:CS;GSTR_CNTRL:CS`
+`CAPS;4WD4M:LIVE;ESP_SER:CS;PATH:CS;OBS_US:LIVE;OBS_IR:CS;MAN:CS;AUTO:CS;ESP_CLI:CS;2WD1M:CS;GSTR_CNTRL:CS`
 
 ## `OBS_US` behaviour
 
@@ -49,8 +51,31 @@ The module list is in `config/device_models` as `obstacle-avoidance-car`:
 - Button on pin 7 (active LOW with `INPUT_PULLUP`) toggles `4WD4M` ↔ `OBS_US`.
 - 1 beep = manual `4WD4M`; 2 beeps = `OBS_US`; startup = 2 beeps.
 
+## Settings, restart and factory reset
+
+- `#nnn` or `SPDnnn` sets speed (clamped to `MAXSPD`); speed persists in
+  EEPROM address 0.
+- `RAMP;ON` / `RAMP;OFF` toggles motor ramping; persists in address 2.
+- `MAXSPDnnn` sets the beginner cap (100–255); persists in address 3.
+- Mode changes persist in address 1; the saved mode is restored on boot.
+- `RESTART` stops motors, answers `REPLY=RESTART;OK` on `STATE`, then resets
+  the Uno through the watchdog.
+- `FACTORY;RESET` restores speed 109, max speed 250, ramp ON and mode `4WD4M`,
+  answers `REPLY=FACTORY;CLEARED`, and keeps the unique `OBS-XXXXXX` ID.
+
 ## Telemetry
 
-- `STATE;MODE=<4WD4M|OBS_US>;SPD=<0..255>;STATUS=<label>` every 1.5 s while
-  connected, on mode/movement change and on `REQ_STATE`.
+- `STATE;MODE=<4WD4M|OBS_US>;SPD=<0..255>;STATUS=<label>;DIR=<direction>;ID=OBS-XXXXXX;RAMP=<ON|OFF>;MAXSPD=<cap>`
+  every 1.5 s while connected, on mode/movement change and on `REQ_STATE`.
+- In `OBS_US`, `STATE` also appends `;L=<cm>;C=<cm>;R=<cm>`.
+- `STATUS` in `OBS_US` is `Avoiding` or `Paused`; `DIR` is `Forward`,
+  `Backward`, `Left`, `Right` or `Stop`.
 - `CAPS;...` on connect and on `CAPS` / `REQ_STATE`.
+
+## App mirror for `OBS_US`
+
+- The car OLED mirror uses a dedicated `OBS_US` layout when the mode token is
+  `OBS_US`: inverted `OBSTACLE CAR` / `OBS_US` header, L/C/R cm values with
+  proximity bars, `DIR` and `SPD`, link/PAUSED text and the unique car ID.
+- The app `OBS_US` deck shows the sensors, direction, ID, Run/Resume, Pause,
+  speed, max speed, ramp, restart and factory reset. It has no drive pad.

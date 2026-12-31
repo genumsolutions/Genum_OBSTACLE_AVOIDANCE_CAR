@@ -7,7 +7,18 @@
 // Hardware and pin map match the reference project
 // UNO_Base_Project_Obstacle Avoidance Car / UNO_Base_project_V2.0.1_MOD.
 // Transport: Classic Bluetooth only (HC-06, SoftwareSerial pins 2/3).
-// No Wi-Fi. OLED is NOT part of the tested hardware yet.
+// No Wi-Fi.
+//
+// Power setup (owner check 2026-12-30):
+//   - 3 x 3.7 V cells (3S pack, ~11.1 V) in parallel feed:
+//       * L298N motor supply (shield cascaded over the Uno), and
+//       * DC-DC buck converter -> 5 V rail.
+//   - The 5 V rail feeds the 3 x HC-SR04 ultrasonic sensors, the HC-06
+//     Bluetooth module, and the Arduino Uno 5V pin.
+//   - The Uno is a shield stack with the L298N driver board.
+//
+// OLED is NOT part of the tested hardware yet (optional 0.9"/1.3" I2C;
+// Uno I2C A4/A5 conflicts with the left ultrasonic pins A5/A4).
 // =====================================================================
 
 // Identity
@@ -16,7 +27,7 @@
 #define FW_VENDOR  "GENUM SOLUTIONS PVT. LTD."
 #define FW_PROJECT "obstacleavoidancecar"
 
-// HC-06 module name (configure the module once with AT+NAME=OBS_US_CAR).
+// HC-06 module name (configured with AT+NAMEOBS_US_CAR, PIN 1234).
 #define BT_DEVICE_NAME "OBS_US_CAR"
 #define BT_BAUD        9600
 
@@ -39,5 +50,23 @@ extern unsigned long ECHO_TIMEOUT;
 #define STATE_INTERVAL_MS 1500UL
 // Manual-mode auto-stop if no Bluetooth command arrives for this long.
 #define MANUAL_TIMEOUT_MS 400UL
+
+// Defaults
+#define DEFAULT_SPEED 109
+#define MIN_SPEED_CAP 100
+#define MAX_SPEED_CAP 255
+#define DEFAULT_MAX_SPD 250
+
+// EEPROM layout (speed is byte 0, same as reference)
+#define EEPROM_ADDR_SPEED   0
+#define EEPROM_ADDR_MODE    1   // 0 = 4WD4M, 1 = OBS_US
+#define EEPROM_ADDR_RAMP    2   // 0 = OFF, 1 = ON
+#define EEPROM_ADDR_MAXSPD  3   // 100..255
+#define EEPROM_ADDR_SETTINGS_MAGIC 4 // 0x5A = settings block initialized
+#define EEPROM_SETTINGS_MAGIC 0x5A
+#define EEPROM_ADDR_ID_MAGIC 8  // 0xA5, bytes 9..11 hold the ID seed
+#define EEPROM_MAGIC_ID     0xA5
+
+#define DIST_NEAR_DEFAULT 20
 
 #endif
