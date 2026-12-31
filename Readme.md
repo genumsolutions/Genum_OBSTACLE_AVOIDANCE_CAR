@@ -170,10 +170,11 @@ Ported from `UNO_Base_project_V2.0.1_MOD`:
 - `OBS_US` telemetry: `L`, `C`, `R` distances and `DIR` are parsed by the pro,
   remote and website protocol code (`CarTelemetry.leftDist`, `centerDist`,
   `rightDist`, `direction`, `id`).
-- The app shows a dedicated `ObsUsControls` deck in `OBS_US` with L/C/R
-  cards, direction, unique ID, Run/Resume, Pause, speed slider, max-speed
-  slider, Ramp toggle, Restart car and Factory reset. It has no manual drive
-  pad; manual driving stays in `4WD4M` only.
+- The app shows a dedicated `ObsUsControls` panel in `OBS_US` on the
+  Telemetry tab with L/C/R cards, direction, unique ID, Run/Resume, Pause
+  and the Avoid distance slider. Speed, Ramp, Max speed, Restart and Factory
+  reset stay on the top strip / Settings and are not repeated. It has no
+  manual drive pad; manual driving stays in `4WD4M` only.
 - The 2WD1M telemetry readout column scrolls inside its bounded panel so it
   no longer overflows the top or bottom edge.
 
@@ -231,8 +232,9 @@ the fleet layout for other modes is unchanged.
   in EEPROM address 5, echoed in `STATE` as `DIST=`, and shown in the app
   `OBS_US` deck as "Avoid distance". `FACTORY;RESET` returns it to 20.
 - **App layout:** the D-pad / Joystick decks stay the normal drive pad for
-  every mode. The OBS_US deck (sensors, direction, ID, Run/Pause, speed, max,
-  ramp, avoid distance, restart, reset) is shown in the **Telemetry** tab.
-  Telemetry tab no longer repeats the top Speed strip, Settings steering/trim
-  or the OLED mirrors. The ESP-remote OLED mirror has an `OBS_US` body design
-  (see `ecosystem/08_OLED_STATUS_LINE_SPEC.md` section 7).
+  every mode. The OBS_US panel (sensors, direction, ID, Run/Pause, avoid
+  distance) is shown in the **Telemetry** tab. Telemetry tab repeats no
+  controls from the top strip (Speed, Ramp) or Settings (Max speed, Restart,
+  Factory reset) and no OLED mirrors. The ESP-remote OLED mirror has an
+  `OBS_US` body design (see `ecosystem/08_OLED_STATUS_LINE_SPEC.md`
+  section 7).
