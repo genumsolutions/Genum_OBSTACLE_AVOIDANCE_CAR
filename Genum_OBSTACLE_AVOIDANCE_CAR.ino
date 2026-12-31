@@ -63,6 +63,9 @@ void setup() {
   pinMode(MODE_SWITCH, INPUT_PULLUP);
   pinMode(BUZZER, OUTPUT);
 
+  // Quiet motor PWM (~31 kHz instead of the default ~490 Hz whine).
+  setQuietPwm();
+
   Serial.begin(9600);
   BT.begin(BT_BAUD);
   BT.setTimeout(50);
@@ -79,6 +82,8 @@ void setup() {
     EEPROM.update(EEPROM_ADDR_MODE, 0);
     EEPROM.update(EEPROM_ADDR_RAMP, 1);
     EEPROM.update(EEPROM_ADDR_MAXSPD, (uint8_t)maxSpeedCap);
+    DIST_NEAR = DIST_NEAR_DEFAULT;
+    EEPROM.update(EEPROM_ADDR_DIST, (uint8_t)DIST_NEAR_DEFAULT);
     EEPROM.update(EEPROM_ADDR_SETTINGS_MAGIC, EEPROM_SETTINGS_MAGIC);
   } else {
     uint8_t savedMax = EEPROM.read(EEPROM_ADDR_MAXSPD);
@@ -94,6 +99,11 @@ void setup() {
 
     uint8_t savedRamp = EEPROM.read(EEPROM_ADDR_RAMP);
     setRampEnabled(savedRamp != 0);
+
+    uint8_t savedDist = EEPROM.read(EEPROM_ADDR_DIST);
+    DIST_NEAR = (savedDist >= DIST_NEAR_MIN && savedDist <= DIST_NEAR_MAX)
+                  ? savedDist : DIST_NEAR_DEFAULT;
+    EEPROM.update(EEPROM_ADDR_DIST, (uint8_t)DIST_NEAR);
   }
 
   stopCar();
@@ -124,7 +134,13 @@ void loop() {
   // Hardware button toggles 4WD4M <-> OBS_US (debounced).
   if (pressed && millis() - lastSwitchPress > SWITCH_DEBOUNCE) {
     lastSwitchPress = millis();
-    if (modeManager.getActiveMode() == MODE_BLUETOOTH) {
+    if (modeManager.isStubMode()) {
+      // Leave a coming-soon stub with the hardware switch -> 4WD4M.
+      manualMode = true;
+      stopCar(); resetPWM();
+      buzzerNotify(1, 150, BUZZER);
+      modeManager.setActiveMode(MODE_BLUETOOTH);
+    } else if (modeManager.getActiveMode() == MODE_BLUETOOTH) {
       manualMode = false;
       stopCar(); resetPWM();
       buzzerNotify(2, 150, BUZZER);

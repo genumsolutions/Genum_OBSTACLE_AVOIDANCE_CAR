@@ -34,7 +34,10 @@ The module list is in `config/device_models` as `obstacle-avoidance-car`:
 | `GSTR_CNTRL` | CS (planned) | Reserved for gesture control; reply `NACK;E=MODE_NOT_READY;ARG=GSTR_CNTRL`. |
 | `PATH`, `OBS_IR`, `MAN`, `AUTO`, `2WD1M`, `ESP_SER`, `ESP_CLI` | CS | Announced as CS for fleet compatibility. |
 
-`CAPS;4WD4M:LIVE;ESP_SER:CS;PATH:CS;OBS_US:LIVE;OBS_IR:CS;MAN:CS;AUTO:CS;ESP_CLI:CS;2WD1M:CS;GSTR_CNTRL:CS`
+`CAPS;4WD4M:LIVE;PATH:CS;OBS_US:LIVE;OBS_IR:CS;MAN:CS;AUTO:CS;2WD1M:CS;GSTR_CNTRL:CS`
+
+Retired `ESP_SER` / `ESP_CLI` are omitted (GONE in the app). Coming-soon modes
+are accepted in a stopped stub state (`CAP=STUB`, not saved).
 
 ## `OBS_US` behaviour
 
@@ -59,6 +62,8 @@ The module list is in `config/device_models` as `obstacle-avoidance-car`:
   (so the next drive or `OBS_US` forward still moves).
 - `RAMP;ON` / `RAMP;OFF` toggles motor ramping; persists in address 2.
 - `MAXSPDnnn` sets the beginner cap (100–255); persists in address 3.
+- `DISTnnn` sets the OBS_US avoid distance (5–150 cm, default 20); persists in
+  address 5; echoed as `DIST=` on STATE.
 - Mode changes persist in address 1; the saved mode is restored on boot.
 - `RESTART` stops motors, answers `REPLY=RESTART;OK` on `STATE`, then resets
   the Uno through the watchdog.
@@ -78,7 +83,8 @@ The module list is in `config/device_models` as `obstacle-avoidance-car`:
 
 ## Telemetry
 
-- `STATE;MODE=<4WD4M|OBS_US>;SPD=<0..255>;STATUS=<label>;DIR=<direction>;ID=OBS-XXXXXX;RAMP=<ON|OFF>;MAXSPD=<cap>`
+- `STATE;MODE=<token>;SPD=<0..255>;STATUS=<label>;DIR=<direction>;ID=OBS-XXXXXX;RAMP=<ON|OFF>;MAXSPD=<cap>;DIST=<cm>`
+  (`;CAP=STUB` in a coming-soon mode; movement repeats do not echo STATE)
   every 1.5 s while connected, on mode/movement change and on `REQ_STATE`.
 - In `OBS_US`, `STATE` also appends `;L=<cm>;C=<cm>;R=<cm>`.
 - `STATUS` in `OBS_US` is `Avoiding` or `Paused`; `DIR` is `Forward`,
@@ -92,3 +98,10 @@ The module list is in `config/device_models` as `obstacle-avoidance-car`:
   proximity bars, `DIR` and `SPD`, link/PAUSED text and the unique car ID.
 - The app `OBS_US` deck shows the sensors, direction, ID, Run/Resume, Pause,
   speed, max speed, ramp, restart and factory reset. It has no drive pad.
+
+## Round 3 notes (2026-12-31)
+
+- Quiet PWM (~31 kHz) is set at boot with `setQuietPwm()`.
+- Avoid distance (default 20 cm) is adjustable with `DISTnnn` (5..150).
+- Coming-soon modes enter a stopped stub state (`CAP=STUB`) and are not saved.
+- Drive repeats are not echoed on `STATE`; only a direction change is sent.

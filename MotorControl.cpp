@@ -7,9 +7,9 @@
 #include "MotorControl.h"
 #include "Config.h"
 
-// Ramping configuration
-const int RAMP_STEP = 12;
-const unsigned long RAMP_INTERVAL = 8;
+// Ramping configuration: gentle start/stop (0->109 in ~180 ms, 0->250 in ~420 ms).
+const int RAMP_STEP = 6;
+const unsigned long RAMP_INTERVAL = 10;
 
 static int currentPWM_A = 0, currentPWM_B = 0;
 static int targetPWM_A = 0, targetPWM_B = 0;
@@ -101,28 +101,31 @@ void applyDirectionFor(char lastMove) {
   }
 }
 
-// Apply speed immediately, respecting lastMove state
+// Apply speed immediately, respecting lastMove state. With Ramp ON only the
+// TARGET changes and updateMotorRamps() moves the PWM smoothly (no hard jump
+// while driving). With Ramp OFF the new speed is applied at once.
 void applyImmediateSpeed(char lastMove) {
-  int spd = constrain(SPEED, 0, 255);
-  targetPWM_A = spd;
-  targetPWM_B = spd;
-
   if (lastMove == 'S') {
-    digitalWrite(IN1, LOW);
-    digitalWrite(IN2, LOW);
-    digitalWrite(IN3, LOW);
-    digitalWrite(IN4, LOW);
-    currentPWM_A = currentPWM_B = 0;
-    analogWrite(ENA, 0);
-    analogWrite(ENB, 0);
-  } else {
-    applyDirectionFor(lastMove);
-    currentPWM_A = spd;
-    currentPWM_B = spd;
-    analogWrite(ENA, spd);
-    analogWrite(ENB, spd);
+    stopCar();
+    return;
+  }
+  applyDirectionFor(lastMove);
+  if (!rampEnabled) {
+    currentPWM_A = targetPWM_A;
+    currentPWM_B = targetPWM_B;
+    analogWrite(ENA, currentPWM_A);
+    analogWrite(ENB, currentPWM_B);
   }
   lastRampMillis = millis();
+}
+
+// Quiet PWM: move Timer1 (ENA pin 10) and Timer2 (ENB pin 11) from the default
+// ~490 Hz audio-range whine to ~31 kHz (prescaler /1, phase-correct 8-bit).
+// Called once from setup(). If the L298N ever runs hot, use prescaler /8
+// (0x02 -> ~3.9 kHz) instead of /1.
+void setQuietPwm() {
+  TCCR1B = (TCCR1B & 0xF8) | 0x01;
+  TCCR2B = (TCCR2B & 0xF8) | 0x01;
 }
 
 // NEW helper: force immediate speed update for obstacle mode

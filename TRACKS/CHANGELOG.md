@@ -39,3 +39,16 @@
 - Modes: `4WD4M` (manual, alias `BT`) LIVE, `OBS_US` LIVE, `GSTR_CNTRL` CS.
 - Added fleet `CAPS` / `STATE` telemetry and `BT`/`4WD4M` command alias.
 - OLED not part of tested hardware yet (optional 0.9"/1.3" I2C TBD).
+
+### 0.0.0.1 round 3 — 2026-12-31 (owner phone test reports)
+
+- Latency/false-stop fix: `STATE` is sent only on a direction change (not on
+  every repeated drive byte); `REQ_STATE` sends `STATE` only and is throttled;
+  `MANUAL_TIMEOUT_MS` 400 -> 1200 ms; smoother ramp (6 per 10 ms);
+  speed changes follow the ramp.
+- Quiet motor PWM (~31 kHz) via `setQuietPwm()` in setup.
+- CAPS: retired `ESP_SER` / `ESP_CLI` removed; coming-soon modes accepted as a
+  stopped `CAP=STUB` stub (not saved) so the app mode cycle never gets stuck.
+- User-adjustable OBS_US avoid distance: `DISTnnn` 5..150 cm, EEPROM byte 5,
+  `DIST=` on STATE; factory reset -> 20; printed in STATE.
+- README / storyboard updated; app changes in pro + remote (round 3).

@@ -10,11 +10,15 @@
     OBS_US             obstacle avoidance (also resumes OBS_US)
     RAMP;ON|OFF        motor ramping, persisted
     MAXSPDnnn          beginner max-speed cap, persisted
+    DISTnnn            OBS_US avoid distance 5..150 cm, persisted
     RESTART | REBOOT   reply RESTART;OK, then reset the Uno
     FACTORY;RESET      clear saved settings, reply FACTORY;CLEARED
     CAPS               reply with CAPS;...
-    REQ_STATE          reply immediately with CAPS and STATE
-  Other fleet modes are announced CS; a request for them gets NACK.
+    REQ_STATE          reply with STATE (throttled; CAPS is sent on connect)
+  Coming-soon fleet modes are accepted as a STOPPED stub state
+  (MODE=<token>;CAP=STUB, not saved). Retired tokens answer UNKNOWN_MODE.
+  Movement repeats do NOT echo STATE (only a direction change does) so a
+  9600-baud SoftwareSerial TX cannot block the drive stream.
 */
 
 #include <Arduino.h>
@@ -45,6 +49,7 @@ static char buffer[64];
 static uint8_t bufIndex = 0;
 
 static char pendingReply[32] = "";
+static unsigned long lastStateSentAt = 0;
 
 // Send one newline-terminated line to the phone/remote.
 static void btSendLine(const char* line) {
@@ -64,11 +69,16 @@ static const char* manualDirection() {
 }
 
 void sendStateLine() {
-  char out[192];
-  bool isObs = (modeManager.getActiveMode() == MODE_OBSUS);
+  char out[208];
+  lastStateSentAt = millis();
+  bool stub = modeManager.isStubMode();
+  bool isObs = (!stub && modeManager.getActiveMode() == MODE_OBSUS);
   const char* status;
   const char* dir;
-  if (isObs) {
+  if (stub) {
+    status = "Coming soon";
+    dir = "Stop";
+  } else if (isObs) {
     status = modeManager.isObsPaused() ? "Paused" : "Avoiding";
     dir = modeManager.obsDirection();
   } else {
@@ -77,9 +87,12 @@ void sendStateLine() {
   }
 
   int n = snprintf(out, sizeof(out),
-           "STATE;MODE=%s;SPD=%d;STATUS=%s;DIR=%s;ID=%s;RAMP=%s;MAXSPD=%d",
+           "STATE;MODE=%s;SPD=%d;STATUS=%s;DIR=%s;ID=%s;RAMP=%s;MAXSPD=%d;DIST=%ld",
            modeManager.activeToken(), SPEED, status, dir, deviceId(),
-           isRampEnabled() ? "ON" : "OFF", maxSpeedCap);
+           isRampEnabled() ? "ON" : "OFF", maxSpeedCap, DIST_NEAR);
+  if (stub && n > 0 && n < (int)sizeof(out)) {
+    n += snprintf(out + n, sizeof(out) - n, ";CAP=STUB");
+  }
   if (isObs && n > 0 && n < (int)sizeof(out)) {
     n += snprintf(out + n, sizeof(out) - n, ";L=%ld;C=%ld;R=%ld",
                   modeManager.obsLeftCm(), modeManager.obsCenterCm(),
@@ -139,7 +152,7 @@ static void applySpeedValue(int val) {
   // Commit to EEPROM right away so the remembered speed cannot be lost by a
   // quick restart or power cut after the slider release.
   EEPROM.update(EEPROM_ADDR_SPEED, (uint8_t)SPEED);
-  if (modeManager.getActiveMode() == MODE_BLUETOOTH) {
+  if (!modeManager.isStubMode() && modeManager.getActiveMode() == MODE_BLUETOOTH) {
     if (lastMove != 'S' && SPEED > 0) {
       applyImmediateSpeed(lastMove);
     } else if (SPEED == 0) {
@@ -162,6 +175,8 @@ static void factoryResetSettings() {
   EEPROM.update(EEPROM_ADDR_SPEED, (uint8_t)SPEED);
   EEPROM.update(EEPROM_ADDR_MAXSPD, (uint8_t)maxSpeedCap);
   EEPROM.update(EEPROM_ADDR_RAMP, 1);
+  DIST_NEAR = DIST_NEAR_DEFAULT;
+  EEPROM.update(EEPROM_ADDR_DIST, (uint8_t)DIST_NEAR_DEFAULT);
   setRampEnabled(true);
   manualMode = true;
   modeManager.setActiveMode(MODE_BLUETOOTH);
@@ -177,8 +192,10 @@ static bool handleFleetAndModeCommand(const char* cmd) {
     return true;
   }
   if (strcasecmp(cmd, "REQ_STATE") == 0) {
-    sendCapsLine();
-    sendStateLine();
+    // CAPS is sent once on connect. The app polls REQ_STATE every 2 s; reply
+    // with STATE only, and skip it when a STATE went out < 700 ms ago, so
+    // the 9600-baud TX does not add repeated ~130 ms blocking gaps.
+    if (millis() - lastStateSentAt > 700UL) sendStateLine();
     return true;
   }
   if (strcasecmp(cmd, "BT") == 0 || strcasecmp(cmd, "4WD4M") == 0) {
@@ -250,6 +267,20 @@ static bool handleFleetAndModeCommand(const char* cmd) {
     softReset();
     return true;
   }
+  if (strncasecmp(cmd, "DIST", 4) == 0) {
+    const char* p = cmd + 4;
+    while (*p == ';' || *p == ':' || *p == '=' || *p == ' ') p++;
+    if (*p) {
+      long v = atol(p);
+      if (v < DIST_NEAR_MIN) v = DIST_NEAR_MIN;
+      if (v > DIST_NEAR_MAX) v = DIST_NEAR_MAX;
+      DIST_NEAR = (long)v;
+      EEPROM.update(EEPROM_ADDR_DIST, (uint8_t)DIST_NEAR);
+      snprintf(pendingReply, sizeof(pendingReply), "DIST;OK;%ld", DIST_NEAR);
+    }
+    sendStateLine();
+    return true;
+  }
   if (strcasecmp(cmd, "ESTOP") == 0) {
     stopCar(); resetPWM();
     lastMove = 'S';
@@ -261,10 +292,21 @@ static bool handleFleetAndModeCommand(const char* cmd) {
   }
   if (strcasecmp(cmd, "GSTR_CNTRL") == 0 || strcasecmp(cmd, "PATH") == 0 ||
       strcasecmp(cmd, "OBS_IR") == 0 || strcasecmp(cmd, "MAN") == 0 ||
-      strcasecmp(cmd, "AUTO") == 0 || strcasecmp(cmd, "2WD1M") == 0 ||
-      strcasecmp(cmd, "ESP_CLI") == 0 || strcasecmp(cmd, "ESP_SER") == 0) {
+      strcasecmp(cmd, "AUTO") == 0 || strcasecmp(cmd, "2WD1M") == 0) {
+    // Coming-soon fleet mode: accept the toggle, stop the car and report a
+    // STOPPED stub state (CAP=STUB) so the app/remote can cycle through every
+    // mode and never get stuck. Not saved; 4WD4M/OBS_US leave the stub.
+    lastMove = 'S';
+    modeManager.setStubMode(cmd);
+    manualMode = false;
+    buzzerNotify(2, 100, BUZZER);
+    sendStateLine();
+    return true;
+  }
+  if (strcasecmp(cmd, "ESP_CLI") == 0 || strcasecmp(cmd, "ESP_SER") == 0) {
+    // Retired modes (not in CAPS -> GONE in the app).
     char out[80];
-    snprintf(out, sizeof(out), "NACK;E=MODE_NOT_READY;ARG=%s", cmd);
+    snprintf(out, sizeof(out), "NACK;E=UNKNOWN_MODE;ARG=%s", cmd);
     btSendLine(out);
     return true;
   }
@@ -321,14 +363,20 @@ void checkBluetoothCommands() {
       // pauses the autonomous routine; F/B/L/R never move the car there.
       if (buffer[1] == '\0') {
         char cmd = buffer[0];
-        if (modeManager.getActiveMode() == MODE_BLUETOOTH) {
+        bool stub = modeManager.isStubMode();
+        if (!stub && modeManager.getActiveMode() == MODE_BLUETOOTH) {
           if (cmd == 'F' || cmd == 'B' || cmd == 'L' || cmd == 'R' || cmd == 'S') {
+            char prev = lastMove;
             handleMovement(buffer);
             lastMove = cmd;
             lastCmdTime = millis();
-            sendStateLine();
+            // Echo STATE only when the direction CHANGES. The app resends the
+            // held direction every ~100 ms; echoing every repeat blocked this
+            // 9600-baud SoftwareSerial for ~130 ms per line and caused lag,
+            // missed commands and false auto-stops.
+            if (cmd != prev) sendStateLine();
           }
-        } else if (modeManager.getActiveMode() == MODE_OBSUS) {
+        } else if (!stub && modeManager.getActiveMode() == MODE_OBSUS) {
           if (cmd == 'S') {
             modeManager.setObsPaused(true);
             lastMove = 'S';
@@ -341,8 +389,8 @@ void checkBluetoothCommands() {
     }
   }
 
-  // Timeout stop ONLY in manual mode.
-  if (modeManager.getActiveMode() == MODE_BLUETOOTH) {
+  // Timeout stop ONLY in manual 4WD4M mode (never in stub).
+  if (!modeManager.isStubMode() && modeManager.getActiveMode() == MODE_BLUETOOTH) {
     if (millis() - lastCmdTime > MANUAL_TIMEOUT_MS) {
       if (lastMove != 'S') {
         stopCar();

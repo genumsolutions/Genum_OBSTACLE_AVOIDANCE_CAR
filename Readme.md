@@ -76,7 +76,8 @@ The firmware is based on the hardware and behaviour of
 | Buzzer | 4 |
 | HC-06 RX / TX (SoftwareSerial) | 2 / 3 |
 
-Shared constants: `DIST_NEAR = 20` cm, `ECHO_TIMEOUT = 10000` µs,
+Shared constants: `DIST_NEAR = 20` cm (user-adjustable 5–150 cm, saved in EEPROM;
+see `DISTnnn`), `ECHO_TIMEOUT = 10000` µs,
 `speed default ≈ 109` (restored from EEPROM).
 
 ## 4. Modes (`CAPS`)
@@ -89,12 +90,17 @@ Shared constants: `DIST_NEAR = 20` cm, `ECHO_TIMEOUT = 10000` µs,
 | `PATH`, `OBS_IR`, `MAN`, `AUTO`, `2WD1M` | CS | Fleet registry compatibility. |
 
 `CAPS` reply:
-`CAPS;4WD4M:LIVE;ESP_SER:CS;PATH:CS;OBS_US:LIVE;OBS_IR:CS;MAN:CS;AUTO:CS;ESP_CLI:CS;2WD1M:CS;GSTR_CNTRL:CS`
+`CAPS;4WD4M:LIVE;PATH:CS;OBS_US:LIVE;OBS_IR:CS;MAN:CS;AUTO:CS;2WD1M:CS;GSTR_CNTRL:CS`
+
+Retired `ESP_SER` / `ESP_CLI` are omitted (the app marks them GONE and skips
+them in the mode cycle). Coming-soon tokens are accepted as a STOPPED stub
+state: `STATE;MODE=<token>;...;CAP=STUB` (not saved; `4WD4M` / `OBS_US` leave
+the stub). The hardware switch also leaves a stub to `4WD4M`.
 
 Only `4WD4M` and `OBS_US` are live on this car. Every other fleet token is
 `CS` (coming soon) and replies `NACK;E=MODE_NOT_READY;ARG=<token>`.
 
-Telemetry: `STATE;MODE=<token>;SPD=<0..255>;STATUS=<label>;DIR=<direction>;ID=OBS-XXXXXX;RAMP=<ON|OFF>;MAXSPD=<100..255>`
+Telemetry: `STATE;MODE=<token>;SPD=<0..255>;STATUS=<label>;DIR=<direction>;ID=OBS-XXXXXX;RAMP=<ON|OFF>;MAXSPD=<100..255>;DIST=<5..150>`
 every 1.5 s while connected (on connect, on mode/movement change and on
 `REQ_STATE`). In `OBS_US`, the line also appends `;L=<cm>;C=<cm>;R=<cm>`.
 `STATUS` is `Avoiding` or `Paused` in `OBS_US`; `DIR` is `Forward`,
@@ -116,6 +122,8 @@ ack in `REPLY=` on the immediate `STATE` line.
   (resumes if paused)
 - `RAMP;ON` / `RAMP;OFF` motor ramp, persisted in EEPROM
 - `MAXSPDnnn` beginner speed cap 100–255, persisted in EEPROM
+- `DISTnnn` (or `DIST=nnn` / `DIST;nnn`) OBS_US avoid distance 5–150 cm,
+  persisted in EEPROM address 5; `REPLY=DIST;OK;<n>` on STATE
 - `RESTART` or `REBOOT` stop motors, reply `REPLY=RESTART;OK`, then reset
   the Uno (watchdog)
 - `FACTORY;RESET` clear saved speed, speed cap, ramp and mode to defaults,
@@ -123,7 +131,9 @@ ack in `REPLY=` on the immediate `STATE` line.
   keep the unique car ID
 - `ESTOP` stop motors; pauses `OBS_US`
 - `CAPS` reply with availability map
-- `REQ_STATE` reply with `CAPS` and `STATE`
+- `REQ_STATE` reply with `STATE` only (throttled to skip if a STATE went out
+  < 700 ms ago; `CAPS` is sent once on connect) to keep the 9600-baud link
+  responsive
 - Planned tokens (`GSTR_CNTRL`, `PATH`, …) reply
   `NACK;E=MODE_NOT_READY;ARG=<token>`
 
@@ -200,3 +210,29 @@ The real OLED is not fitted yet; the app mirrors a 128×64 SH1106 screen.
 
 `drawCarOled()` selects this layout only when `modeToken === "OBS_US"`;
 the fleet layout for other modes is unchanged.
+
+## 10. Round 3 (2026-12-31) — latency, quiet motors and adjust distance
+
+- **Response latency / false stops in 4WD4M:** the old firmware sent a full
+  `STATE` line (~130 chars ≈ 135 ms blocking) after every repeated drive byte
+  at 9600 baud, and answered every 2 s `REQ_STATE` poll with `CAPS` + `STATE`
+  (~250 ms). `MANUAL_TIMEOUT_MS` was 400 ms, so a blocked stream could time
+  out and stop the car. Now: `STATE` echoes only when the direction changes,
+  `REQ_STATE` sends `STATE` only (skipped if one went out < 700 ms ago),
+  timeout is 1200 ms, and the ramp is smoother (6 per 10 ms). Speed changes
+  while moving follow the ramp instead of jumping.
+- **Quiet motors:** `setQuietPwm()` in `MotorControl.cpp` moves Timer1 (ENA,
+  pin 10) and Timer2 (ENB, pin 11) from ~490 Hz to ~31 kHz. If the L298N ever
+  runs hot, change the prescaler from `/1` (0x01) to `/8` (0x02) in `setup()`.
+- **Mode cycle:** retired tokens are gone from `CAPS`; coming-soon modes are
+  accepted in a stopped `CAP=STUB` state so the app can cycle all modes and
+  never gets stuck at `AUTO`.
+- **Adjustable avoid distance:** `DISTnnn` (5..150 cm, default 20) is saved
+  in EEPROM address 5, echoed in `STATE` as `DIST=`, and shown in the app
+  `OBS_US` deck as "Avoid distance". `FACTORY;RESET` returns it to 20.
+- **App layout:** the D-pad / Joystick decks stay the normal drive pad for
+  every mode. The OBS_US deck (sensors, direction, ID, Run/Pause, speed, max,
+  ramp, avoid distance, restart, reset) is shown in the **Telemetry** tab.
+  Telemetry tab no longer repeats the top Speed strip, Settings steering/trim
+  or the OLED mirrors. The ESP-remote OLED mirror has an `OBS_US` body design
+  (see `ecosystem/08_OLED_STATUS_LINE_SPEC.md` section 7).

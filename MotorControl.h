@@ -17,6 +17,8 @@ void stopCar();
 
 // Non-blocking ramp updater
 void updateMotorRamps();
+// Move ENA/ENB PWM from ~490 Hz to ~31 kHz (audio-quiet motors)
+void setQuietPwm();
 void setRampEnabled(bool enabled);
 bool isRampEnabled();
 

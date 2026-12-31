@@ -44,7 +44,8 @@ extern int L_TRIG, L_ECHO, C_TRIG, C_ECHO, R_TRIG, R_ECHO;
 extern int MODE_SWITCH, BUZZER;
 
 // Shared constants
-// Obstacle threshold (same as reference: 20 cm).
+// Obstacle threshold in cm. Default 20 cm (same as reference), adjustable by
+// the user from the app (`DISTnnn`) and saved in EEPROM (factory reset -> 20).
 extern long DIST_NEAR;
 // pulseIn timeout, 10 ms (same as reference V2.0.1_MOD).
 extern unsigned long ECHO_TIMEOUT;
@@ -52,7 +53,9 @@ extern unsigned long ECHO_TIMEOUT;
 // Telemetry cadence: STATE every 1.5 s, matching the fleet protocol.
 #define STATE_INTERVAL_MS 1500UL
 // Manual-mode auto-stop if no Bluetooth command arrives for this long.
-#define MANUAL_TIMEOUT_MS 400UL
+// 1200 ms tolerates SoftwareSerial TX blocking, the 2 s REQ_STATE poll and
+// Android BT write latency without false stops while the pad is held.
+#define MANUAL_TIMEOUT_MS 1200UL
 
 // Defaults
 #define DEFAULT_SPEED 109
@@ -67,9 +70,12 @@ extern unsigned long ECHO_TIMEOUT;
 #define EEPROM_ADDR_MAXSPD  3   // 100..255
 #define EEPROM_ADDR_SETTINGS_MAGIC 4 // 0x5A = settings block initialized
 #define EEPROM_SETTINGS_MAGIC 0x5A
+#define EEPROM_ADDR_DIST    5   // obstacle avoid distance in cm (5..150)
 #define EEPROM_ADDR_ID_MAGIC 8  // 0xA5, bytes 9..11 hold the ID seed
 #define EEPROM_MAGIC_ID     0xA5
 
 #define DIST_NEAR_DEFAULT 20
+#define DIST_NEAR_MIN 5
+#define DIST_NEAR_MAX 150
 
 #endif
