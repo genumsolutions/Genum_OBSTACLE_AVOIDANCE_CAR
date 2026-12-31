@@ -4,7 +4,8 @@
   Keeps the reference command set and adds fleet telemetry, settings memory,
   restart/reset, and OBS_US sensor/direction telemetry:
     F, B, L, R, S      movement (4WD4M mode only; S pauses OBS_US)
-    SPDnnn / #nnn      speed 0..255, persisted in EEPROM (app slider uses #)
+    SPDnnn / #nnn      speed 1..maxSpeedCap, persisted in EEPROM (app slider uses #)
+    SPD0 / #0          neutral stop: motors stop, stored speed is NOT changed
     BT | 4WD4M         manual mode (4WD4M)
     OBS_US             obstacle avoidance (also resumes OBS_US)
     RAMP;ON|OFF        motor ramping, persisted
@@ -43,8 +44,6 @@ unsigned long lastCmdTime = 0;
 static char buffer[64];
 static uint8_t bufIndex = 0;
 
-unsigned long lastEEPROMWrite = 0;
-const unsigned long EEPROM_INTERVAL = 2000;
 static char pendingReply[32] = "";
 
 // Send one newline-terminated line to the phone/remote.
@@ -133,12 +132,13 @@ static bool parseSpeedCommand(const char* cmd, int* outVal) {
 }
 
 static void applySpeedValue(int val) {
-  val = constrain(val, 0, maxSpeedCap);
+  // Never store 0: 0 is the neutral stop line (SPD0), not a speed. A 0 in
+  // SPEED would freeze OBS_US forward and the next manual drive.
+  val = constrain(val, 1, maxSpeedCap);
   SPEED = val;
-  if (millis() - lastEEPROMWrite > EEPROM_INTERVAL) {
-    EEPROM.update(EEPROM_ADDR_SPEED, (uint8_t)SPEED);
-    lastEEPROMWrite = millis();
-  }
+  // Commit to EEPROM right away so the remembered speed cannot be lost by a
+  // quick restart or power cut after the slider release.
+  EEPROM.update(EEPROM_ADDR_SPEED, (uint8_t)SPEED);
   if (modeManager.getActiveMode() == MODE_BLUETOOTH) {
     if (lastMove != 'S' && SPEED > 0) {
       applyImmediateSpeed(lastMove);
@@ -238,7 +238,7 @@ static bool handleFleetAndModeCommand(const char* cmd) {
     resetPWM();
     snprintf(pendingReply, sizeof(pendingReply), "RESTART;OK");
     sendStateLine();
-    delay(150);
+    delay(250); // let the HC-06 send the ack at 9600 baud before the reset
     softReset();
     return true;
   }
@@ -246,6 +246,8 @@ static bool handleFleetAndModeCommand(const char* cmd) {
     factoryResetSettings();
     snprintf(pendingReply, sizeof(pendingReply), "FACTORY;CLEARED");
     sendStateLine();
+    delay(250); // let the HC-06 send the ack at 9600 baud before the reset
+    softReset();
     return true;
   }
   if (strcasecmp(cmd, "ESTOP") == 0) {
@@ -296,6 +298,16 @@ void checkBluetoothCommands() {
       // OBS_US forward speed too).
       int speedVal = 0;
       if (parseSpeedCommand(buffer, &speedVal)) {
+        if (speedVal <= 0) {
+          // SPD0 / #0 is the fleet's neutral stop line (the app sends it on
+          // E-stop, disconnect and restart). Stop the motors but keep the
+          // remembered SPEED so the next drive and OBS_US forward still move.
+          stopCar();
+          if (modeManager.getActiveMode() == MODE_BLUETOOTH) lastMove = 'S';
+          lastCmdTime = millis();
+          sendStateLine();
+          continue;
+        }
         applySpeedValue(speedVal);
         lastCmdTime = millis();
         sendStateLine();

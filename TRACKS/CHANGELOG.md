@@ -17,6 +17,16 @@
   factory reset) and bounded scrolling for the 2WD1M telemetry column.
 - Recorded the 3S / buck 5V / L298N shield power wiring in Readme, storyboard
   and ecosystem docs for future circuit diagrams.
+- Round 2 fixes (2026-12-31, after owner device test):
+  - `SPD0` / `#0` (sent by the app on E-stop, disconnect and restart) is now a
+    neutral stop: motors stop, stored SPEED is kept. It used to store SPD=0,
+    which stopped 4WD4M and OBS_US forward from moving.
+  - Speed is clamped to 1..`MAXSPD` and written to EEPROM immediately on every
+    change (the 2 s write throttle is removed); boot repairs a 0 speed.
+  - `FACTORY;RESET` now restarts the Uno after `REPLY=FACTORY;CLEARED`
+    (same 250 ms ack delay as `RESTART`).
+  - Owner-confirmed power note: the Uno 5V pin is fed by the buck 5 V rail and
+    the stacked L298N shield shares that 5 V net (wiring doc ecosystem/24).
 
 ## 0.0.0.1 — 2026-12-30
 

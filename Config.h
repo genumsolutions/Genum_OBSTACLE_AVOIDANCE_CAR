@@ -15,7 +15,10 @@
 //       * DC-DC buck converter -> 5 V rail.
 //   - The 5 V rail feeds the 3 x HC-SR04 ultrasonic sensors, the HC-06
 //     Bluetooth module, and the Arduino Uno 5V pin.
-//   - The Uno is a shield stack with the L298N driver board.
+//   - The L298N driver is a shield stacked (cascaded) over the Uno. The
+//     owner also confirmed (2026-12-31) that the Uno is powered by the 5 V
+//     rail: the buck 5 V rail feeds the Uno 5V pin, and the stacked L298N
+//     shield shares that same 5 V connection over the Uno.
 //
 // OLED is NOT part of the tested hardware yet (optional 0.9"/1.3" I2C;
 // Uno I2C A4/A5 conflicts with the left ultrasonic pins A5/A4).

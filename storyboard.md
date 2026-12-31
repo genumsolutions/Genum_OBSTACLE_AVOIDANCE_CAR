@@ -53,15 +53,28 @@ The module list is in `config/device_models` as `obstacle-avoidance-car`:
 
 ## Settings, restart and factory reset
 
-- `#nnn` or `SPDnnn` sets speed (clamped to `MAXSPD`); speed persists in
-  EEPROM address 0.
+- `#nnn` or `SPDnnn` sets speed (clamped to 1..`MAXSPD`); speed persists in
+  EEPROM address 0 and is written immediately (no 2 s throttle).
+- `SPD0` / `#0` is a neutral stop: motors stop, stored speed is unchanged
+  (so the next drive or `OBS_US` forward still moves).
 - `RAMP;ON` / `RAMP;OFF` toggles motor ramping; persists in address 2.
 - `MAXSPDnnn` sets the beginner cap (100–255); persists in address 3.
 - Mode changes persist in address 1; the saved mode is restored on boot.
 - `RESTART` stops motors, answers `REPLY=RESTART;OK` on `STATE`, then resets
   the Uno through the watchdog.
 - `FACTORY;RESET` restores speed 109, max speed 250, ramp ON and mode `4WD4M`,
-  answers `REPLY=FACTORY;CLEARED`, and keeps the unique `OBS-XXXXXX` ID.
+  answers `REPLY=FACTORY;CLEARED`, restarts the Uno with defaults, and keeps
+  the unique `OBS-XXXXXX` ID.
+ 
+## Power wiring
+
+- 3 × 3.7 V cells (3S pack) feed the L298N motor supply and the DC-DC buck
+  converter in parallel.
+- Buck 5 V rail feeds 3 × HC-SR04, the HC-06 and the Arduino Uno 5V pin.
+- L298N is a shield stacked (cascaded) over the Uno; the Uno is powered by
+  the 5 V rail and also through the stacked L298N shield.
+- Full pin map and power tree for customer circuit diagrams:
+  `ecosystem/24_OBSTACLE_AVOIDANCE_CAR_HARDWARE_WIRING_2026-12-31.md`.
 
 ## Telemetry
 

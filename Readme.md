@@ -52,8 +52,10 @@ The firmware is based on the hardware and behaviour of
 
 - The 3S pack output splits in parallel to the L298N motor supply and to the
   buck converter.
-- The L298N shield cascades (stacks) over the Uno. The Uno is powered from the
-  5 V rail at its 5V pin (not from the L298N onboard regulator).
+- The L298N shield cascades (stacks) over the Uno. The owner confirmed that
+  the Uno is powered by the 5 V rail at its 5V pin and also through the
+  stacked L298N shield; both feed the same 5 V net (buck 5 V -> Uno 5V pin,
+  shield stacked over the Uno).
 - The HC-06 and all three HC-SR04 sensors share the same buck 5 V rail.
 - Keep this wiring unchanged for future customer circuit diagrams.
 
@@ -105,15 +107,20 @@ ack in `REPLY=` on the immediate `STATE` line.
   (manual `4WD4M` mode only; auto-stop after 400 ms without a command).
   In `OBS_US`, `S` pauses autonomous motion and `F/B/L/R` are ignored
   (never move the car).
-- `#nnn` or `SPDnnn` / `SPD:nnn` speed 0–255 (clamped to `MAXSPD`), persisted
-  in EEPROM. The app speed slider sends `#nnn` on commit.
+- `#nnn` or `SPDnnn` / `SPD:nnn` speed 1–255 (clamped to `MAXSPD`), persisted
+  in EEPROM at once on every change (no write throttle). The app speed
+  slider sends `#nnn` on commit.
+- `SPD0` / `#0` is the fleet neutral-stop line: motors stop but the remembered
+  speed is NOT changed (the app sends it on E-stop, disconnect and restart).
 - `BT` or `4WD4M` select manual mode; `OBS_US` select obstacle avoidance
   (resumes if paused)
 - `RAMP;ON` / `RAMP;OFF` motor ramp, persisted in EEPROM
 - `MAXSPDnnn` beginner speed cap 100–255, persisted in EEPROM
 - `RESTART` or `REBOOT` stop motors, reply `REPLY=RESTART;OK`, then reset
-- `FACTORY;RESET` clear saved speed, speed cap, ramp and mode to defaults;
-  reply `REPLY=FACTORY;CLEARED`; keep the unique car ID
+  the Uno (watchdog)
+- `FACTORY;RESET` clear saved speed, speed cap, ramp and mode to defaults,
+  reply `REPLY=FACTORY;CLEARED`, then restart the Uno with defaults;
+  keep the unique car ID
 - `ESTOP` stop motors; pauses `OBS_US`
 - `CAPS` reply with availability map
 - `REQ_STATE` reply with `CAPS` and `STATE`
@@ -132,7 +139,9 @@ ack in `REPLY=` on the immediate `STATE` line.
 | 8–11 | Unique ID magic (`0xA5`) + 3 ID bytes | generated on first boot |
 
 On boot the firmware restores speed, max speed cap, ramp and last mode. The
-unique ID is never cleared by `FACTORY;RESET`.
+speed is always clamped to 1..`MAXSPD` (a 0 or out-of-range stored value is
+repaired to the default at boot) and written back to EEPROM immediately on
+every change. The unique ID is never cleared by `FACTORY;RESET`.
 
 ## 6. Obstacle avoidance behavior (`OBS_US`)
 

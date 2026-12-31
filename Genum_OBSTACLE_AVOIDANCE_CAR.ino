@@ -81,13 +81,16 @@ void setup() {
     EEPROM.update(EEPROM_ADDR_MAXSPD, (uint8_t)maxSpeedCap);
     EEPROM.update(EEPROM_ADDR_SETTINGS_MAGIC, EEPROM_SETTINGS_MAGIC);
   } else {
-    uint8_t savedSpeed = EEPROM.read(EEPROM_ADDR_SPEED);
-    SPEED = (savedSpeed > 0) ? savedSpeed : DEFAULT_SPEED;
-
     uint8_t savedMax = EEPROM.read(EEPROM_ADDR_MAXSPD);
     maxSpeedCap = (savedMax >= MIN_SPEED_CAP && savedMax <= MAX_SPEED_CAP)
                     ? savedMax : DEFAULT_MAX_SPD;
+
+    uint8_t savedSpeed = EEPROM.read(EEPROM_ADDR_SPEED);
+    SPEED = (savedSpeed >= 1) ? savedSpeed : DEFAULT_SPEED;
     if (SPEED > maxSpeedCap) SPEED = maxSpeedCap;
+    if (SPEED < 1) SPEED = 1;
+    // Repair a 0/garbage speed left by an older build (SPD0 used to store 0).
+    EEPROM.update(EEPROM_ADDR_SPEED, (uint8_t)SPEED);
 
     uint8_t savedRamp = EEPROM.read(EEPROM_ADDR_RAMP);
     setRampEnabled(savedRamp != 0);
