@@ -319,6 +319,12 @@ tab middle column, following the active mode.
   and shown as a button plus chip in the 4WD4M guard panel.
 - **App:** `CarTelemetry.guardEnabled`, hub state and setter, Guard button.
 - **Firmware version:** `0.0.0.3`.
+- **Flash/test status (2027-01-01):** compiled (15,414 bytes flash / 1,291
+  bytes RAM, 757 free) and committed, but **NOT flashed yet**. Owner will
+  flash and bench-test later. Pending test: thin chair legs, blocked right
+  side turn choice, Guard ON/OFF button, and (hardware limit) cushions need
+  an IR/bumper sensor. Flash command:
+  `./.tools/arduino-cli/arduino-cli.exe upload -p COM6 --fqbn arduino:avr:uno --input-dir .build-uno`
 
 See also `ecosystem/23_OBSTACLE_AVOIDANCE_CAR_LAUNCH_PLAN_2026-12-30.md`
 section 9.7 and `ecosystem/08_OLED_STATUS_LINE_SPEC.md` for the full notes
