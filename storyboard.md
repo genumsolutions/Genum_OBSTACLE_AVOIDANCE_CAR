@@ -1,7 +1,7 @@
 # Obstacle Avoidance Car — behaviour storyboard (Arduino Uno, v0.0.0.1)
 
 Hardware is the reference `UNO_Base_project_V2.0.1_MOD` setup: Arduino Uno,
-HC-06 Classic Bluetooth (SoftwareSerial pins 2/3), L298N, 4 DC BO motors,
+HC-06 Classic Bluetooth (SoftwareSerial pins 2/3), L298P, 4 DC BO motors,
 3 × HC-SR04 ultrasonic sensors, passive buzzer and a mode switch button.
 No Wi-Fi. No OLED in the tested hardware; an optional 0.9" or 1.3" I2C OLED
 is TBD (Uno I2C A4/A5 conflicts with the left ultrasonic pins).
@@ -73,11 +73,11 @@ are accepted in a stopped stub state (`CAP=STUB`, not saved).
  
 ## Power wiring
 
-- 3 × 3.7 V cells (3S pack) feed the L298N motor supply and the DC-DC buck
+- 3 × 3.7 V cells (3S pack) feed the L298P motor supply and the DC-DC buck
   converter in parallel.
 - Buck 5 V rail feeds 3 × HC-SR04, the HC-06 and the Arduino Uno 5V pin.
-- L298N is a shield stacked (cascaded) over the Uno; the Uno is powered by
-  the 5 V rail and also through the stacked L298N shield.
+- L298P is a shield stacked (cascaded) over the Uno; the Uno is powered by
+  the 5 V rail and also through the stacked L298P shield.
 - Full pin map and power tree for customer circuit diagrams:
   `ecosystem/24_OBSTACLE_AVOIDANCE_CAR_HARDWARE_WIRING_2026-12-31.md`.
 

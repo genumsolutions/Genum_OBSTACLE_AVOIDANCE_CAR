@@ -28,7 +28,7 @@ The firmware is based on the hardware and behaviour of
 
 - Arduino Uno
 - HC-06 Bluetooth module (Classic Bluetooth SPP)
-- L298N motor driver
+- L298P motor driver
 - 4 × DC BO motors (left/right)
 - 3 × HC-SR04 ultrasonic sensors (front-left, front-center, front-right)
 - Passive buzzer
@@ -42,7 +42,7 @@ The firmware is based on the hardware and behaviour of
 
 ```
 3 × 3.7 V cells (3S pack, ~11.1 V)
-  ├── L298N motor supply (shield cascaded over the Arduino Uno)
+  ├── L298P motor supply (shield cascaded over the Arduino Uno)
   └── DC-DC buck converter input -> 5 V rail
         5 V rail feeds:
           ├── 3 × HC-SR04 ultrasonic sensors
@@ -50,11 +50,11 @@ The firmware is based on the hardware and behaviour of
           └── Arduino Uno 5V pin
 ```
 
-- The 3S pack output splits in parallel to the L298N motor supply and to the
+- The 3S pack output splits in parallel to the L298P motor supply and to the
   buck converter.
-- The L298N shield cascades (stacks) over the Uno. The owner confirmed that
+- The L298P shield cascades (stacks) over the Uno. The owner confirmed that
   the Uno is powered by the 5 V rail at its 5V pin and also through the
-  stacked L298N shield; both feed the same 5 V net (buck 5 V -> Uno 5V pin,
+  stacked L298P shield; both feed the same 5 V net (buck 5 V -> Uno 5V pin,
   shield stacked over the Uno).
 - The HC-06 and all three HC-SR04 sensors share the same buck 5 V rail.
 - Keep this wiring unchanged for future customer circuit diagrams.
@@ -222,7 +222,7 @@ the fleet layout for other modes is unchanged.
   timeout is 1200 ms, and the ramp is smoother (6 per 10 ms). Speed changes
   while moving follow the ramp instead of jumping.
 - **Quiet motors:** `setQuietPwm()` in `MotorControl.cpp` moves Timer1 (ENA,
-  pin 10) and Timer2 (ENB, pin 11) from ~490 Hz to ~31 kHz. If the L298N ever
+  pin 10) and Timer2 (ENB, pin 11) from ~490 Hz to ~31 kHz. If the L298P ever
   runs hot, change the prescaler from `/1` (0x01) to `/8` (0x02) in `setup()`.
 - **Mode cycle:** retired tokens are gone from `CAPS`; coming-soon modes are
   accepted in a stopped `CAP=STUB` state so the app can cycle all modes and

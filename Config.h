@@ -11,13 +11,13 @@
 //
 // Power setup (owner check 2026-12-30):
 //   - 3 x 3.7 V cells (3S pack, ~11.1 V) in parallel feed:
-//       * L298N motor supply (shield cascaded over the Uno), and
+//       * L298P motor supply (shield cascaded over the Uno), and
 //       * DC-DC buck converter -> 5 V rail.
 //   - The 5 V rail feeds the 3 x HC-SR04 ultrasonic sensors, the HC-06
 //     Bluetooth module, and the Arduino Uno 5V pin.
-//   - The L298N driver is a shield stacked (cascaded) over the Uno. The
+//   - The L298P driver is a shield stacked (cascaded) over the Uno. The
 //     owner also confirmed (2026-12-31) that the Uno is powered by the 5 V
-//     rail: the buck 5 V rail feeds the Uno 5V pin, and the stacked L298N
+//     rail: the buck 5 V rail feeds the Uno 5V pin, and the stacked L298P
 //     shield shares that same 5 V connection over the Uno.
 //
 // OLED is NOT part of the tested hardware yet (optional 0.9"/1.3" I2C;

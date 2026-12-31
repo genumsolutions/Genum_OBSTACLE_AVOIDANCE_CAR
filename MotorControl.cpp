@@ -121,7 +121,7 @@ void applyImmediateSpeed(char lastMove) {
 
 // Quiet PWM: move Timer1 (ENA pin 10) and Timer2 (ENB pin 11) from the default
 // ~490 Hz audio-range whine to ~31 kHz (prescaler /1, phase-correct 8-bit).
-// Called once from setup(). If the L298N ever runs hot, use prescaler /8
+// Called once from setup(). If the L298P ever runs hot, use prescaler /8
 // (0x02 -> ~3.9 kHz) instead of /1.
 void setQuietPwm() {
   TCCR1B = (TCCR1B & 0xF8) | 0x01;
