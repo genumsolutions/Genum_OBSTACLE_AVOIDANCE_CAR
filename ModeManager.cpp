@@ -88,9 +88,8 @@ const char* ModeManager::obsDirection() { return obsMode.direction(); }
 
 const char* buildCapsMap() {
     // Only 4WD4M and OBS_US are live on this car. Every other planned fleet
-    // token is announced as CS (coming soon). Retired tokens (ESP_SER,
-    // ESP_CLI) are omitted, so the app marks them GONE and the mode cycle
-    // skips them instead of stopping on them.
+    // token is announced as CS (coming soon). Retired modes are removed from
+    // the fleet and the app order, so they are not listed at all.
     return "4WD4M:LIVE;PATH:CS;OBS_US:LIVE;OBS_IR:CS;MAN:CS;AUTO:CS;2WD1M:CS;GSTR_CNTRL:CS";
 }
 

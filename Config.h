@@ -26,7 +26,7 @@
 
 // Identity
 #define FW_NAME    "Obstacle Avoidance Car"
-#define FW_VERSION "0.0.0.1"
+#define FW_VERSION "0.0.0.2"
 #define FW_VENDOR  "GENUM SOLUTIONS PVT. LTD."
 #define FW_PROJECT "obstacleavoidancecar"
 

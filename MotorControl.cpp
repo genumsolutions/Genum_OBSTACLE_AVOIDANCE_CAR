@@ -7,9 +7,10 @@
 #include "MotorControl.h"
 #include "Config.h"
 
-// Ramping configuration: gentle start/stop (0->109 in ~180 ms, 0->250 in ~420 ms).
-const int RAMP_STEP = 6;
-const unsigned long RAMP_INTERVAL = 10;
+// Ramping configuration: prompt but smooth start/stop (0->109 in ~88 ms,
+// 0->250 in ~200 ms). Stops are always immediate in stopCar().
+const int RAMP_STEP = 10;
+const unsigned long RAMP_INTERVAL = 8;
 
 static int currentPWM_A = 0, currentPWM_B = 0;
 static int targetPWM_A = 0, targetPWM_B = 0;
@@ -39,11 +40,20 @@ bool isRampEnabled() {
 void updateMotorRamps() {
   unsigned long now = millis();
   if (now - lastRampMillis < RAMP_INTERVAL) return;
-  lastRampMillis = now;
+
+  // Catch up with elapsed time so a Bluetooth STATE transmit (9600 baud
+  // SoftwareSerial blocks the loop briefly) never freezes the ramp and
+  // adds extra start delay.
+  unsigned long elapsed = now - lastRampMillis;
+  unsigned long steps = elapsed / RAMP_INTERVAL;
+  if (steps > 30) steps = 30;
+  lastRampMillis += steps * RAMP_INTERVAL;
 
   if (rampEnabled) {
-    rampStep(currentPWM_A, targetPWM_A);
-    rampStep(currentPWM_B, targetPWM_B);
+    for (unsigned long i = 0; i < steps; i++) {
+      rampStep(currentPWM_A, targetPWM_A);
+      rampStep(currentPWM_B, targetPWM_B);
+    }
   } else {
     currentPWM_A = targetPWM_A;
     currentPWM_B = targetPWM_B;
@@ -77,10 +87,12 @@ void strongLeft() { setMotors(LOW, HIGH, LOW, HIGH, SPEED, SPEED); }
 void strongRight(){ setMotors(HIGH, LOW, HIGH, LOW, SPEED, SPEED); }
 
 void stopCar() {
-  // Immediate hard stop
+  // Immediate hard stop. Reset the ramp timer so the next start ramps from
+  // zero instead of jumping to speed with stale elapsed time.
   targetPWM_A = 0;
   targetPWM_B = 0;
   currentPWM_A = currentPWM_B = 0;
+  lastRampMillis = millis();
   digitalWrite(IN1, LOW);
   digitalWrite(IN2, LOW);
   digitalWrite(IN3, LOW);
@@ -128,21 +140,11 @@ void setQuietPwm() {
   TCCR2B = (TCCR2B & 0xF8) | 0x01;
 }
 
-// NEW helper: force immediate speed update for obstacle mode
-void forceSpeedUpdate() {
-  int spd = constrain(SPEED, 0, 255);
-  targetPWM_A = spd;
-  targetPWM_B = spd;
-  currentPWM_A = spd;
-  currentPWM_B = spd;
-  analogWrite(ENA, spd);
-  analogWrite(ENB, spd);
-}
-
 // Reset PWM and direction pins immediately
 void resetPWM() {
   targetPWM_A = targetPWM_B = 0;
   currentPWM_A = currentPWM_B = 0;
+  lastRampMillis = millis();
   digitalWrite(IN1, LOW);
   digitalWrite(IN2, LOW);
   digitalWrite(IN3, LOW);

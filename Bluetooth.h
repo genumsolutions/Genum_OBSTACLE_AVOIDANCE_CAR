@@ -11,4 +11,8 @@ void handleMovement(const char* cmdStr);
 void sendStateLine();
 void sendCapsLine();
 
+// Sends pending/periodic STATE when the link is quiet (never blocks the drive
+// command stream in 4WD4M). Call every loop().
+void serviceStateBroadcast();
+
 #endif

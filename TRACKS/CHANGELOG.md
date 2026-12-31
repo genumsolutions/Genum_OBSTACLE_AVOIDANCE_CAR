@@ -1,5 +1,27 @@
 # Changelog — Genum_OBSTACLE_AVOIDANCE_CAR
 
+## 0.0.0.2 — 2027-01-01 (round 4, owner bench-test reports)
+
+- Sensor filtering (`Sensor.cpp`): one HC-SR04 at a time, 50 ms rotation,
+  median of last 3 readings, clamp 2..200 cm. Fixes crosstalk and false
+  echoes that confused avoidance.
+- OBS_US avoidance state machine (`ObsUSMode.cpp`): turn until clear with a
+  +8 cm hysteresis margin (min 220 ms, max 950 ms); back up 380 ms when all
+  three sensors are blocked; settle 120 ms before the next decision; sensors
+  keep updating while paused.
+- 4WD4M forward crash guard: `F` stops the motors when any front sensor is
+  below `DIST_NEAR`; the app has the avoid distance slider in the Telemetry
+  tab for 4WD4M too. `STATE` now appends `L=`,`C=`,`R=` in every live mode.
+- Prompt 4WD4M: STATE deferred while drive commands stream and sent when the
+  link is quiet; `REQ_STATE` skipped while driving; ramp catches up with
+  elapsed time and is faster (10 per 8 ms); stops remain immediate; serial
+  loop debug print removed.
+- Quieter buzzer (`Feedback.cpp`): ~1 kHz soft PWM at ~10% duty, shorter
+  beeps (60-80 ms), no serial prints in the buzzer path.
+- Retired modes `ESP_SER` / `ESP_CLI` removed from the parser and docs; app
+  mode order/names updated too.
+- Firmware version bumped to `0.0.0.2`.
+
 ## Unreleased — 2026-12-31
 
 - Added stable unique car ID `OBS-XXXXXX` stored in EEPROM bytes 8..11 and

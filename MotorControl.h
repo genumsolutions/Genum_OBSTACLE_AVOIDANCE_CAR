@@ -27,7 +27,4 @@ void applyImmediateSpeed(char lastMove);
 void applyDirectionFor(char lastMove);
 void resetPWM();
 
-// NEW: force immediate speed update (used in obstacle mode)
-void forceSpeedUpdate();
-
 #endif

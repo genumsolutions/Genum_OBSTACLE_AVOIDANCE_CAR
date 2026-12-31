@@ -29,6 +29,7 @@
 #include "Config.h"
 #include "ModeManager.h"
 #include "DeviceId.h"
+#include "Sensor.h"
 #include <EEPROM.h>
 #include <SoftwareSerial.h>
 
@@ -50,6 +51,23 @@ static uint8_t bufIndex = 0;
 
 static char pendingReply[32] = "";
 static unsigned long lastStateSentAt = 0;
+static bool statePending = false;
+
+// True while a manual drive command is streaming. STATE lines are deferred
+// during this time because SoftwareSerial TX at 9600 baud disables RX
+// interrupts and would drop the next held-direction byte.
+static bool manualDriving() {
+  return !modeManager.isStubMode() &&
+         modeManager.getActiveMode() == MODE_BLUETOOTH &&
+         (lastMove != 'S' || (millis() - lastCmdTime) < 250UL);
+}
+
+// Forward guard for 4WD4M: stop the car before it hits an obstacle.
+static bool frontBlocked() {
+  return sensorCm(SENSOR_CENTER) < DIST_NEAR ||
+         sensorCm(SENSOR_LEFT) < DIST_NEAR ||
+         sensorCm(SENSOR_RIGHT) < DIST_NEAR;
+}
 
 // Send one newline-terminated line to the phone/remote.
 static void btSendLine(const char* line) {
@@ -93,10 +111,12 @@ void sendStateLine() {
   if (stub && n > 0 && n < (int)sizeof(out)) {
     n += snprintf(out + n, sizeof(out) - n, ";CAP=STUB");
   }
-  if (isObs && n > 0 && n < (int)sizeof(out)) {
+  // Live modes report the filtered L/C/R distances so the app can show the
+  // forward guard and the OBS_US telemetry. Stub modes stay stopped.
+  if (!stub && n > 0 && n < (int)sizeof(out)) {
     n += snprintf(out + n, sizeof(out) - n, ";L=%ld;C=%ld;R=%ld",
-                  modeManager.obsLeftCm(), modeManager.obsCenterCm(),
-                  modeManager.obsRightCm());
+                  sensorCm(SENSOR_LEFT), sensorCm(SENSOR_CENTER),
+                  sensorCm(SENSOR_RIGHT));
   }
   if (pendingReply[0] != '\0' && n > 0 && n < (int)sizeof(out)) {
     snprintf(out + n, sizeof(out) - n, ";REPLY=%s", pendingReply);
@@ -193,16 +213,18 @@ static bool handleFleetAndModeCommand(const char* cmd) {
   }
   if (strcasecmp(cmd, "REQ_STATE") == 0) {
     // CAPS is sent once on connect. The app polls REQ_STATE every 2 s; reply
-    // with STATE only, and skip it when a STATE went out < 700 ms ago, so
-    // the 9600-baud TX does not add repeated ~130 ms blocking gaps.
-    if (millis() - lastStateSentAt > 700UL) sendStateLine();
+    // with STATE only, and skip it when a STATE went out < 700 ms ago or while
+    // a manual drive command is streaming (do not block the drive link).
+    if (!manualDriving() && millis() - lastStateSentAt > 700UL) {
+      sendStateLine();
+    }
     return true;
   }
   if (strcasecmp(cmd, "BT") == 0 || strcasecmp(cmd, "4WD4M") == 0) {
     manualMode = true;
     stopCar(); resetPWM();
     lastMove = 'S';
-    buzzerNotify(1, 150, BUZZER);
+    buzzerNotify(1, 80, BUZZER);
     modeManager.setActiveMode(MODE_BLUETOOTH);
     sendStateLine();
     return true;
@@ -211,7 +233,7 @@ static bool handleFleetAndModeCommand(const char* cmd) {
     manualMode = false;
     stopCar(); resetPWM();
     lastMove = 'S';
-    buzzerNotify(2, 150, BUZZER);
+    buzzerNotify(2, 80, BUZZER);
     modeManager.setActiveMode(MODE_OBSUS);
     modeManager.setObsPaused(false);
     sendStateLine();
@@ -299,15 +321,8 @@ static bool handleFleetAndModeCommand(const char* cmd) {
     lastMove = 'S';
     modeManager.setStubMode(cmd);
     manualMode = false;
-    buzzerNotify(2, 100, BUZZER);
+    buzzerNotify(2, 60, BUZZER);
     sendStateLine();
-    return true;
-  }
-  if (strcasecmp(cmd, "ESP_CLI") == 0 || strcasecmp(cmd, "ESP_SER") == 0) {
-    // Retired modes (not in CAPS -> GONE in the app).
-    char out[80];
-    snprintf(out, sizeof(out), "NACK;E=UNKNOWN_MODE;ARG=%s", cmd);
-    btSendLine(out);
     return true;
   }
   return false;
@@ -319,7 +334,7 @@ void checkBluetoothCommands() {
 
     if (!btConnected) {
       btConnected = true;
-      buzzerNotify(1, 150, BUZZER);
+      buzzerNotify(1, 60, BUZZER);
       // On connect, announce the availability map and current state once.
       sendCapsLine();
       sendStateLine();
@@ -367,14 +382,23 @@ void checkBluetoothCommands() {
         if (!stub && modeManager.getActiveMode() == MODE_BLUETOOTH) {
           if (cmd == 'F' || cmd == 'B' || cmd == 'L' || cmd == 'R' || cmd == 'S') {
             char prev = lastMove;
-            handleMovement(buffer);
-            lastMove = cmd;
-            lastCmdTime = millis();
-            // Echo STATE only when the direction CHANGES. The app resends the
-            // held direction every ~100 ms; echoing every repeat blocked this
-            // 9600-baud SoftwareSerial for ~130 ms per line and caused lag,
-            // missed commands and false auto-stops.
-            if (cmd != prev) sendStateLine();
+            if (cmd == 'F' && frontBlocked()) {
+              // Forward guard: stop before hitting the obstacle. Announce the
+              // stop once (on the transition) so the app shows the truth.
+              stopCar();
+              lastMove = 'S';
+              lastCmdTime = millis();
+              if (prev != 'S') sendStateLine();
+            } else {
+              handleMovement(buffer);
+              lastMove = cmd;
+              lastCmdTime = millis();
+              updateMotorRamps();
+              // STATE is deferred until the drive stream is quiet. Sending a
+              // ~120 ms line while the phone streams held-direction bytes
+              // blocked SoftwareSerial RX and dropped commands.
+              if (cmd != prev) statePending = true;
+            }
           }
         } else if (!stub && modeManager.getActiveMode() == MODE_OBSUS) {
           if (cmd == 'S') {
@@ -395,9 +419,22 @@ void checkBluetoothCommands() {
       if (lastMove != 'S') {
         stopCar();
         lastMove = 'S';
-        sendStateLine();
+        statePending = true;
       }
     }
+  }
+}
+
+void serviceStateBroadcast() {
+  if (!btConnected) return;
+  bool activeDrive = manualDriving();
+  if (statePending && !activeDrive) {
+    statePending = false;
+    sendStateLine();
+    return;
+  }
+  if (!activeDrive && millis() - lastStateSentAt >= STATE_INTERVAL_MS) {
+    sendStateLine();
   }
 }
 

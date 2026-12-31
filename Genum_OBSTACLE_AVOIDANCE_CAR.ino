@@ -46,9 +46,6 @@ const unsigned long SWITCH_DEBOUNCE = 300;
 
 ModeManager modeManager;
 
-unsigned long lastStateMs = 0;
-unsigned long lastDebugPrint = 0;
-const unsigned long DEBUG_INTERVAL = 2000;
 
 void setup() {
   // Disable the watchdog and clear its reset flag (soft reset uses it).
@@ -65,6 +62,7 @@ void setup() {
 
   // Quiet motor PWM (~31 kHz instead of the default ~490 Hz whine).
   setQuietPwm();
+  sensorInit();
 
   Serial.begin(9600);
   BT.begin(BT_BAUD);
@@ -109,8 +107,8 @@ void setup() {
   stopCar();
   resetPWM();
 
-  // Startup beep pattern (2 beeps, same as reference).
-  buzzerNotify(2, 100, BUZZER);
+  // Startup beep pattern (2 short, quiet beeps; same count as reference).
+  buzzerNotify(2, 80, BUZZER);
 
   modeManager.init();
   manualMode = (modeManager.getActiveMode() == MODE_BLUETOOTH);
@@ -127,6 +125,7 @@ void setup() {
 
 void loop() {
   updateMotorRamps();
+  sensorUpdate();
 
   bool pressed = SWITCH_ACTIVE_LOW ? (digitalRead(MODE_SWITCH) == LOW)
                                    : (digitalRead(MODE_SWITCH) == HIGH);
@@ -138,18 +137,18 @@ void loop() {
       // Leave a coming-soon stub with the hardware switch -> 4WD4M.
       manualMode = true;
       stopCar(); resetPWM();
-      buzzerNotify(1, 150, BUZZER);
+      buzzerNotify(1, 80, BUZZER);
       modeManager.setActiveMode(MODE_BLUETOOTH);
     } else if (modeManager.getActiveMode() == MODE_BLUETOOTH) {
       manualMode = false;
       stopCar(); resetPWM();
-      buzzerNotify(2, 150, BUZZER);
+      buzzerNotify(2, 80, BUZZER);
       modeManager.setActiveMode(MODE_OBSUS);
       modeManager.setObsPaused(false);
     } else {
       manualMode = true;
       stopCar(); resetPWM();
-      buzzerNotify(1, 150, BUZZER);
+      buzzerNotify(1, 80, BUZZER);
       modeManager.setActiveMode(MODE_BLUETOOTH);
     }
     if (btConnected) sendStateLine();
@@ -157,18 +156,7 @@ void loop() {
 
   checkBluetoothCommands();
   modeManager.update();
+  // Pending/periodic STATE goes out only when the drive stream is quiet.
+  serviceStateBroadcast();
   updateBuzzer(BUZZER);
-
-  // Periodic STATE broadcast for the app and ESP remote.
-  if (btConnected && millis() - lastStateMs >= STATE_INTERVAL_MS) {
-    lastStateMs = millis();
-    sendStateLine();
-  }
-
-  // Rate-limited serial debug (does not touch Bluetooth).
-  if (millis() - lastDebugPrint > DEBUG_INTERVAL) {
-    lastDebugPrint = millis();
-    Serial.print("Active mode: ");
-    Serial.println(modeManager.activeToken());
-  }
 }

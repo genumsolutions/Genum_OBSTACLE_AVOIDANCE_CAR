@@ -1,4 +1,4 @@
-Version 0.0.0.1
+Version 0.0.0.2
 
 # Obstacle Avoidance Car — Genum_OBSTACLE_AVOIDANCE_CAR
 
@@ -15,7 +15,7 @@ The firmware is based on the hardware and behaviour of
 | Item | Value |
 |---|---|
 | Firmware name (`FW_NAME`) | `Obstacle Avoidance Car` |
-| Firmware version (`FW_VERSION`) | `0.0.0.1` (`Config.h` is the single source) |
+| Firmware version (`FW_VERSION`) | `0.0.0.2` (`Config.h` is the single source) |
 | Project id (`FW_PROJECT`) | `obstacleavoidancecar` |
 | Bluetooth device name | `OBS_US_CAR` (HC-06 module name; set with `AT+NAME=OBS_US_CAR`, default PIN `1234`) |
 | Transport | Classic Bluetooth only (HC-06 on SoftwareSerial 2/3), **no Wi-Fi** |
@@ -92,8 +92,7 @@ see `DISTnnn`), `ECHO_TIMEOUT = 10000` µs,
 `CAPS` reply:
 `CAPS;4WD4M:LIVE;PATH:CS;OBS_US:LIVE;OBS_IR:CS;MAN:CS;AUTO:CS;2WD1M:CS;GSTR_CNTRL:CS`
 
-Retired `ESP_SER` / `ESP_CLI` are omitted (the app marks them GONE and skips
-them in the mode cycle). Coming-soon tokens are accepted as a STOPPED stub
+Retired modes are removed from the car and the app mode cycle. Coming-soon tokens are accepted as a STOPPED stub
 state: `STATE;MODE=<token>;...;CAP=STUB` (not saved; `4WD4M` / `OBS_US` leave
 the stub). The hardware switch also leaves a stub to `4WD4M`.
 
@@ -101,18 +100,21 @@ Only `4WD4M` and `OBS_US` are live on this car. Every other fleet token is
 `CS` (coming soon) and replies `NACK;E=MODE_NOT_READY;ARG=<token>`.
 
 Telemetry: `STATE;MODE=<token>;SPD=<0..255>;STATUS=<label>;DIR=<direction>;ID=OBS-XXXXXX;RAMP=<ON|OFF>;MAXSPD=<100..255>;DIST=<5..150>`
-every 1.5 s while connected (on connect, on mode/movement change and on
-`REQ_STATE`). In `OBS_US`, the line also appends `;L=<cm>;C=<cm>;R=<cm>`.
-`STATUS` is `Avoiding` or `Paused` in `OBS_US`; `DIR` is `Forward`,
-`Backward`, `Left`, `Right` or `Stop`. `RESTART` / `FACTORY;RESET` send their
-ack in `REPLY=` on the immediate `STATE` line.
+every 1.5 s while connected (on connect, on mode change, when idle after
+driving and on `REQ_STATE`). In every live mode the line also appends
+`;L=<cm>;C=<cm>;R=<cm>` (filtered median distances). `STATUS` is `Avoiding`
+or `Paused` in `OBS_US`; `DIR` is `Forward`, `Backward`, `Left`, `Right` or
+`Stop`. `RESTART` / `FACTORY;RESET` send their ack in `REPLY=` on the
+immediate `STATE` line. Retired modes (`ESP_SER`, `ESP_CLI`) are removed from
+the car and the app mode order.
 
 ## 5. Commands
 
 - `F` forward, `B` backward, `L` strong left, `R` strong right, `S` stop
-  (manual `4WD4M` mode only; auto-stop after 400 ms without a command).
-  In `OBS_US`, `S` pauses autonomous motion and `F/B/L/R` are ignored
-  (never move the car).
+  (manual `4WD4M` mode only; auto-stop after 1200 ms without a command).
+  In `4WD4M`, `F` is blocked automatically when any front sensor reads below
+  `DIST_NEAR` (forward crash guard). In `OBS_US`, `S` pauses autonomous
+  motion and `F/B/L/R` are ignored (never move the car).
 - `#nnn` or `SPDnnn` / `SPD:nnn` speed 1–255 (clamped to `MAXSPD`), persisted
   in EEPROM at once on every change (no write throttle). The app speed
   slider sends `#nnn` on commit.
@@ -155,26 +157,48 @@ every change. The unique ID is never cleared by `FACTORY;RESET`.
 
 ## 6. Obstacle avoidance behavior (`OBS_US`)
 
-Ported from `UNO_Base_project_V2.0.1_MOD`:
+Round 4 (2027-01-01) replaced the blind timed turns with a filtered sensor
+state machine:
 
-- Read left, center, right distance with `pulseIn` timeout 10 ms; a timeout
-  returns 200 cm.
-- Center < 20 cm: stop, pivot left if left > right else pivot right, for 500 ms.
-- Left < 20 cm: pivot right for 300 ms.
-- Right < 20 cm: pivot left for 300 ms.
-- Otherwise: drive forward at the current speed.
-- Turns are timed with `millis()` (non-blocking); sensor reads pause during a turn.
+- **Sensor read (`Sensor.cpp`):** only ONE HC-SR04 fires at a time, rotating
+every 50 ms (150 ms for a full L/C/R update). Each sensor reports the
+median of its last three readings. This removes side-to-side crosstalk and
+single false echoes that made the car turn the wrong way. Readings are
+clamped to 2..200 cm; no echo = 200 cm clear. `pulseIn` timeout is 10 ms.
+- **Forward:** all three sensors at or above the avoid distance -> drive
+forward.
+- **Center blocked:** pivot toward the clear side (or the side with more
+space). The car keeps pivoting until the path is clear (with a clear margin
+of +8 cm) or 950 ms max, then settles and re-checks.
+- **All three blocked:** back up for 380 ms, settle, then pivot toward the
+more open side.
+- **One side blocked, center clear:** pivot away from that side until it
+clears or 950 ms max.
+- **Both sides blocked, center clear:** stop; do not squeeze through.
+- The avoid distance (`DIST_NEAR`, default 20 cm, 5..150 cm) is adjustable
+from the app Telemetry tab (`DISTnnn`).
+- Sensors keep updating while paused, so the app shows live distances.
 
-## 6.1 App / protocol additions (2026-12-31)
+### 6.0 Forward crash guard in `4WD4M`
+
+The same filtered sensors run in manual `4WD4M`. If any front sensor reads
+below `DIST_NEAR` while the user commands `F`, the firmware stops the motors
+instead of driving into the obstacle. The app shows the live distances and
+the avoid distance slider in the Telemetry tab for `4WD4M` too.
+
+## 6.1 App / protocol additions (2027-01-01)
 
 - `OBS_US` telemetry: `L`, `C`, `R` distances and `DIR` are parsed by the pro,
   remote and website protocol code (`CarTelemetry.leftDist`, `centerDist`,
   `rightDist`, `direction`, `id`).
-- The app shows a dedicated `ObsUsControls` panel in `OBS_US` on the
-  Telemetry tab with L/C/R cards, direction, unique ID, Run/Resume, Pause
-  and the Avoid distance slider. Speed, Ramp, Max speed, Restart and Factory
-  reset stay on the top strip / Settings and are not repeated. It has no
-  manual drive pad; manual driving stays in `4WD4M` only.
+- Telemetry tab layout is restored to the original three columns: car
+  telemetry (left), BOTH OLED mirrors centred (middle), mode readout / OBS
+  panel (right, bounded width so values are not stretched).
+- The `ObsUsControls` panel is compact and has two variants: `OBS_US`
+  (sensors, direction, ID, Run/Resume, Pause, avoid distance) and `4WD4M`
+  (sensors, direction, ID, avoid distance for the forward guard). Speed,
+  Ramp, Max speed, Restart and Factory reset stay on the top strip / Settings
+  and are not repeated.
 - The 2WD1M telemetry readout column scrolls inside its bounded panel so it
   no longer overflows the top or bottom edge.
 
@@ -209,8 +233,13 @@ The real OLED is not fitted yet; the app mirrors a 128×64 SH1106 screen.
 - Bottom row: `OBS_US_CAR` (or `PAUSED` / `NO LINK`) on the left and the
   unique `OBS-XXXXXX` ID on the right.
 
-`drawCarOled()` selects this layout only when `modeToken === "OBS_US"`;
-the fleet layout for other modes is unchanged.
+`drawCarOled()` selects this layout only when `modeToken === "OBS_US"`.
+For `4WD4M` the car OLED uses the fleet layout with `FW_NAME`
+`Obstacle Avoidance Car` (the real `Config.h` name). The remote OLED mirror
+shows its `OBS_US` body in `OBS_US` and the normal direction body in `4WD4M`;
+its bottom status bar shows `Connected` while driving (direction is in the
+body). Both OLEDs are shown on the D-pad/Joystick decks and in the Telemetry
+tab middle column, following the active mode.
 
 ## 10. Round 3 (2026-12-31) — latency, quiet motors and adjust distance
 
@@ -238,3 +267,36 @@ the fleet layout for other modes is unchanged.
   Factory reset) and no OLED mirrors. The ESP-remote OLED mirror has an
   `OBS_US` body design (see `ecosystem/08_OLED_STATUS_LINE_SPEC.md`
   section 7).
+
+## 11. Round 4 (2027-01-01) — better avoidance, prompt 4WD4M, guard, buzzer
+
+- **Sensor filtering:** one HC-SR04 at a time, 50 ms rotation, median of last
+  three readings, clamp 2..200 cm (`Sensor.cpp`).
+- **Better OBS_US avoidance:** turn until clear (hysteresis +8 cm, min 220 ms,
+  max 950 ms), back up when all three are blocked, then pivot to the open
+  side; 120 ms settle before the next decision (`ObsUSMode.cpp`).
+- **4WD4M forward guard:** `F` is blocked and motors stop when any front
+  sensor is below `DIST_NEAR`; the app has the avoid distance slider in the
+  Telemetry tab for `4WD4M`.
+- **Prompt 4WD4M response:** STATE is deferred while drive commands stream
+  and sent when the link is quiet (no 120 ms blocking TX during driving);
+  ramp catches up with elapsed time; ramp is 10 per 8 ms (~88 ms 0->109);
+  stops remain immediate. `STATE` is skipped for `REQ_STATE` during active
+  driving.
+- **Quieter buzzer:** `Feedback.cpp` drives the buzzer with ~1 kHz soft PWM at
+  ~10% duty (quieter without wiring changes); beep durations are shorter
+  (60-80 ms) and serial prints are removed from the buzzer path. For a fixed
+  lower volume, add a ~220 ohm series resistor or use a passive buzzer.
+- **Retired modes removed:** `ESP_SER` / `ESP_CLI` are removed from the
+  firmware parser, CAPS docs, app mode order and display names.
+- **App layout:** Telemetry tab restored to the 3-column design (car
+  telemetry, both OLED mirrors centred, bounded mode/guard panel). Compact
+  `ObsUsControls` with `obs` and `guard` variants; no Speed/Max speed/Ramp/
+  Restart/Factory reset duplicates.
+- **OLED mirrors:** car OLED uses `Obstacle Avoidance Car` (FW_NAME) in the
+  4WD4M fleet layout; OBS_US keeps its own layout on both OLEDs; remote OLED
+  bottom bar shows `Connected` while driving.
+
+See also `ecosystem/23_OBSTACLE_AVOIDANCE_CAR_LAUNCH_PLAN_2026-12-30.md`
+section 9.7 and `ecosystem/08_OLED_STATUS_LINE_SPEC.md` for the full notes
+and the port checklist for the other cars / ESP projects.
