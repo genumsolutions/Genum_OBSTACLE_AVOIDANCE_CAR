@@ -20,8 +20,10 @@
 //     rail: the buck 5 V rail feeds the Uno 5V pin, and the stacked L298P
 //     shield shares that same 5 V connection over the Uno.
 //
-// OLED is NOT part of the tested hardware yet (optional 0.9"/1.3" I2C;
-// Uno I2C A4/A5 conflicts with the left ultrasonic pins A5/A4).
+// OLED: optional 1.3" SH1106 on I2C A4 (SDA) / A5 (SCL). To free those
+// pins the left ultrasonic sensor was moved to digital pins D5 (TRIG) /
+// D6 (ECHO). See test.ino and Readme.md pin map. Tested in this test
+// project; not yet in the main obstacle car firmware.
 // =====================================================================
 
 // Identity

@@ -3,6 +3,8 @@
 #include <avr/wdt.h>
 #include "Config.h"
 #include "DeviceId.h"
+#include <Wire.h>
+#include <U8x8lib.h>
 #include "MotorControl.h"
 #include "Sensor.h"
 #include "Bluetooth.h"
@@ -17,8 +19,8 @@ int ENB = 11;
 int IN3 = 13;
 int IN4 = 8;
 
-int L_TRIG = A5;
-int L_ECHO = A4;
+int L_TRIG = 5;   // moved from A5 to free I2C (A4/A5) for the OLED
+int L_ECHO = 6;   // moved from A4 to free I2C (A4/A5) for the OLED
 int C_TRIG = A3;
 int C_ECHO = A2;
 int R_TRIG = A1;
@@ -39,6 +41,10 @@ bool btConnected = false;
 
 // HC-06 on SoftwareSerial pins 2 (RX) / 3 (TX), same as reference.
 SoftwareSerial BT(2, 3);
+
+// 1.3" SH1106 OLED, I2C on A4 (SDA) / A5 (SCL). U8X8 text mode (no
+// graphics buffer) keeps RAM use low on the Uno.
+U8X8_SH1106_128X64_NONAME_HW_I2C u8x8(U8X8_PIN_NONE);
 
 unsigned long lastSwitchPress = 0;
 const unsigned long SWITCH_DEBOUNCE = 300;
@@ -64,6 +70,15 @@ void setup() {
   // Quiet motor PWM (~31 kHz instead of the default ~490 Hz whine).
   setQuietPwm();
   sensorInit();
+
+  // OLED init (test project only)
+  u8x8.begin();
+  u8x8.setPowerSave(0);
+  u8x8.setFont(u8x8_font_chroma48medium8_r);
+  u8x8.clear();
+  u8x8.drawString(0, 1, "Obstacle Car");
+  u8x8.drawString(0, 3, "OLED test v0.0.0.3");
+  delay(1000);
 
   Serial.begin(9600);
   BT.begin(BT_BAUD);
@@ -130,9 +145,31 @@ void setup() {
   Serial.println(", BT name: OBS_US_CAR");
 }
 
+// Draw a simple OLED dashboard (test project). Throttled to ~5 Hz.
+static unsigned long lastOledMs = 0;
+void drawOled() {
+  if (millis() - lastOledMs < 200) return;
+  lastOledMs = millis();
+  long L = sensorCm(0);
+  long C = sensorCm(1);
+  long R = sensorCm(2);
+  const char* mode = modeManager.activeToken();
+  char buf[24];
+  u8x8.setFont(u8x8_font_chroma48medium8_r);
+  u8x8.drawString(0, 0, "OBSTACLE CAR");
+  u8x8.drawString(12, 0, mode);
+  snprintf(buf, sizeof(buf), "L:%3ld C:%3ld R:%3ld", L, C, R);
+  u8x8.drawString(0, 2, buf);
+  snprintf(buf, sizeof(buf), "SPD:%3d DIR:%s", SPEED, modeManager.isObsPaused() ? "PAUSED" : "RUN");
+  u8x8.drawString(0, 4, buf);
+  snprintf(buf, sizeof(buf), "ID:%s", deviceId());
+  u8x8.drawString(0, 6, buf);
+}
+
 void loop() {
   updateMotorRamps();
   sensorUpdate();
+  drawOled();
 
   bool pressed = SWITCH_ACTIVE_LOW ? (digitalRead(MODE_SWITCH) == LOW)
                                    : (digitalRead(MODE_SWITCH) == HIGH);

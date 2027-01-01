@@ -22,7 +22,7 @@ The firmware is based on the hardware and behaviour of
 | Board | Arduino Uno (`arduino:avr:uno`) |
 | Core | Arduino AVR core 1.8.x or later |
 | Unique car ID | `OBS-XXXXXX` generated once from boot noise and stored in EEPROM bytes 8..11; sent as `ID=` in `STATE`; kept on factory reset |
-| Display | Not in tested hardware yet. Optional 0.9" or 1.3" I2C OLED is TBD — note that Uno I2C uses A4/A5, which collide with the left ultrasonic pins in the reference map. The app has a distinct `OBS_US` car OLED mirror design (see section 9). |
+| Display | 1.3" SH1106 OLED on I2C A4/A5 in this test project (left sensor moved to D5/D6). The app has a distinct `OBS_US` car OLED mirror design (see section 9). |
 
 ## 2. Hardware (reference material list)
 
@@ -36,7 +36,7 @@ The firmware is based on the hardware and behaviour of
 - Battery pack and power switch
 - 3S battery pack: 3 × 3.7 V cells (~11.1 V)
 - DC-DC buck converter (3S input -> 5 V rail)
-- OLED: optional / not tested yet (0.9" or 1.3" I2C, supplier TBD)
+- OLED: 1.3" SH1106 on I2C A4 (SDA) / A5 (SCL) (test project; see Config.h)
 
 ### 2.1 Power wiring (owner check 2026-12-30; source for circuit diagrams)
 
@@ -69,12 +69,13 @@ The firmware is based on the hardware and behaviour of
 | Motor driver ENB | 11 |
 | Motor driver IN3 | 13 |
 | Motor driver IN4 | 8 |
-| Left ultrasonic TRIG / ECHO | A5 / A4 |
+| Left ultrasonic TRIG / ECHO | D5 / D6 (moved from A5/A4 to free I2C for OLED) |
 | Center ultrasonic TRIG / ECHO | A3 / A2 |
 | Right ultrasonic TRIG / ECHO | A1 / A0 |
 | Mode switch button | 7 (INPUT_PULLUP, active LOW) |
 | Buzzer | 4 |
 | HC-06 RX / TX (SoftwareSerial) | 2 / 3 |
+| OLED SDA / SCL (I2C, 1.3" SH1106) | A4 / A5 |
 
 Shared constants: `DIST_NEAR = 20` cm (user-adjustable 5–150 cm, saved in EEPROM;
 see `DISTnnn`), `ECHO_TIMEOUT = 10000` µs,
